@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OweMe.Modules.Friends.Api\OweMe.Modules.Friends.Api.csproj" />
+    <ProjectReference Include="..\OweMe.Modules.Groups.Api\OweMe.Modules.Groups.Api.csproj" />
+    <ProjectReference Include="..\OweMe.Modules.Ledger.Api\OweMe.Modules.Ledger.Api.csproj" />
+    <ProjectReference Include="..\OweMe.Modules.Users.Api\OweMe.Modules.Accounts.Api.csproj" />
+    <ProjectReference Include="..\Shared.Infrastructure\OweMe.Shared.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

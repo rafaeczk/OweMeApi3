@@ -1,0 +1,36 @@
+<Solution>
+  <Folder Name="/Src/">
+    <File Path="diagram.txt" />
+  </Folder>
+  <Folder Name="/Src/Bootstrapper/">
+    <Project Path="OweMe.Bootstrapper/OweMe.Bootstrapper.csproj" />
+  </Folder>
+  <Folder Name="/Src/Modules/" />
+  <Folder Name="/Src/Modules/Users/">
+    <Project Path="OweMe.Modules.Accounts.Contracts/OweMe.Modules.Accounts.Contracts.csproj" Id="3de77ae2-8e46-4e5b-9960-ea0a17d47f91" />
+    <Project Path="OweMe.Modules.Users.Api/OweMe.Modules.Accounts.Api.csproj" Id="5165fed1-0eac-4cff-845c-44eb2cdd4e27" />
+    <Project Path="OweMe.Modules.Users.Core/OweMe.Modules.Accounts.Core.csproj" Id="cdbd822d-8643-4daf-af46-c7e75a7e66a4" />
+  </Folder>
+  <Folder Name="/Src/Modules/Friends/">
+    <Project Path="OweMe.Modules.Friends.Contracts/OweMe.Modules.Friends.Contracts.csproj" />
+    <Project Path="OweMe.Modules.Friends.Api/OweMe.Modules.Friends.Api.csproj" />
+    <Project Path="OweMe.Modules.Friends.Core/OweMe.Modules.Friends.Core.csproj" />
+  </Folder>
+  <Folder Name="/Src/Modules/Groups/">
+    <Project Path="OweMe.Modules.Groups.Contracts/OweMe.Modules.Groups.Contracts.csproj" />
+    <Project Path="OweMe.Modules.Groups.Api/OweMe.Modules.Groups.Api.csproj" />
+    <Project Path="OweMe.Modules.Groups.Core/OweMe.Modules.Groups.Core.csproj" />
+  </Folder>
+  <Folder Name="/Src/Modules/Ledger/">
+    <Project Path="OweMe.Modules.Ledger.Contracts/OweMe.Modules.Ledger.Contracts.csproj" />
+    <Project Path="OweMe.Modules.Ledger.Api/OweMe.Modules.Ledger.Api.csproj" />
+    <Project Path="OweMe.Modules.Ledger.Core/OweMe.Modules.Ledger.Core.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="OweMe.Modules.Ledger.Tests/OweMe.Modules.Ledger.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Src/Shared/">
+    <Project Path="OweMe.Shared.Abstractions/OweMe.Shared.Abstractions.csproj" />
+    <Project Path="Shared.Infrastructure/OweMe.Shared.Infrastructure.csproj" />
+  </Folder>
+</Solution>

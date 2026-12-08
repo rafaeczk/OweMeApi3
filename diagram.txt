@@ -1,0 +1,62 @@
+erDiagram
+    ACCOUNTS ||--o{ FRIENDSHIP : "ma znajomych"
+    GROUPS |o--o| FRIENDSHIP : "historia 1v1"
+    ACCOUNTS |o--o{ GROUP_MEMBER : "jest (NULL = duch)"
+    GROUPS ||--|{ GROUP_MEMBER : ma
+    GROUPS ||--o{ ENTRY : zawiera
+    ENTRY ||--|{ ENTRY_REVISION : "ma wersje"
+    ENTRY_REVISION ||--|{ ENTRY_LINE : dzieli
+    GROUP_MEMBER ||--o{ ENTRY_REVISION : płaci
+    GROUP_MEMBER ||--o{ ENTRY_LINE : "druga strona"
+    ACCOUNTS ||--o{ ENTRY_REVISION : wpisuje
+
+    ACCOUNTS {
+        uuid id PK
+        string email UK
+        string password_hash
+        string display_name
+        timestamp created_at
+    }
+    FRIENDSHIP {
+        uuid account_a_id PK,FK
+        uuid account_b_id PK,FK
+        uuid direct_group_id FK,UK
+        timestamp created_at
+    }
+    GROUPS {
+        uuid id PK
+        string type "GROUP lub DIRECT"
+        string name
+        timestamp created_at
+        timestamp archived_at "zawsze NULL dla DIRECT"
+    }
+    GROUP_MEMBER {
+        uuid id PK
+        uuid group_id FK
+        uuid account_id FK "NULL dla ducha"
+        string ghost_name "tylko dla ducha"
+        uuid added_by FK
+        timestamp added_at
+    }
+    ENTRY {
+        uuid id PK
+        uuid group_id FK
+        string type "EXPENSE lub SETTLEMENT"
+    }
+    ENTRY_REVISION {
+        uuid id PK
+        uuid entry_id FK
+        int version
+        uuid payer_member_id FK
+        string title
+        char currency "PLN, EUR, JPY..."
+        boolean archived
+        uuid author_account_id FK
+        timestamp created_at
+    }
+    ENTRY_LINE {
+        uuid revision_id PK,FK
+        uuid member_id PK,FK
+        bigint original_amount "w walucie wpisu"
+        bigint amount_pln "w groszach"
+    }

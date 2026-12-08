@@ -1,0 +1,410 @@
+using OweMe.Modules.Groups.Contracts;
+using OweMe.Modules.Ledger.Core.DTOs;
+using OweMe.Modules.Ledger.Core.Entities;
+using OweMe.Modules.Ledger.Core.Exceptions;
+using OweMe.Modules.Ledger.Core.Repositories;
+using OweMe.Shared.Abstractions.Currency;
+using OweMe.Shared.Abstractions.Errors;
+using OweMe.Shared.Abstractions.Kernel.Ids;
+using OweMe.Shared.Abstractions.Pagination;
+using OweMe.Shared.Abstractions.Time;
+
+namespace OweMe.Modules.Ledger.Core.Services;
+
+internal class LedgerService(
+    ILedgerRepository ledgerRepository,
+    ILedgerUnitOfWork unitOfWork,
+    IGroupsModuleApi groupsModuleApi,
+    IExchangeRateProvider exchangeRateProvider,
+    IClock clock) : ILedgerService
+{
+    private static readonly Dictionary<string, int> CurrencyDecimals = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["PLN"] = 2,
+        ["EUR"] = 2,
+        ["USD"] = 2,
+        ["JPY"] = 0
+    };
+
+    private readonly ILedgerRepository ledgerRepository = ledgerRepository;
+    private readonly ILedgerUnitOfWork unitOfWork = unitOfWork;
+    private readonly IGroupsModuleApi groupsModuleApi = groupsModuleApi;
+    private readonly IExchangeRateProvider exchangeRateProvider = exchangeRateProvider;
+    private readonly IClock clock = clock;
+
+    public async Task<EntryDetailsDto> CreateEntryAsync(
+        AccountId currentAccountId,
+        Guid groupId,
+        CreateEntryDto dto,
+        CancellationToken ct = default)
+    {
+        var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, requireActive: true, ct);
+
+        if (string.IsNullOrWhiteSpace(dto.IdempotencyKey))
+            throw new InvalidEntryException("Idempotency key is required.");
+
+        var idempotencyKey = dto.IdempotencyKey.Trim();
+        var existing = await ledgerRepository.GetByIdempotencyKeyAsync(groupId, idempotencyKey, ct);
+        if (existing is not null)
+            return MapEntryDetails(existing);
+
+        var entryType = ParseEntryType(dto.Type);
+        var currency = NormalizeAndValidateCurrency(dto.Currency);
+        var title = NormalizeAndValidateTitle(entryType, dto.Title);
+        ValidateMembersAndLines(group, dto.PayerMemberId, entryType, dto.Lines);
+
+        var convertedLines = await ConvertLinesForNewCurrencyAsync(currency, dto.Lines, ct);
+
+        var entry = Entry.Create(groupId, entryType, idempotencyKey);
+        var revision = EntryRevision.Create(
+            entry.Id,
+            version: 1,
+            dto.PayerMemberId,
+            title,
+            currency,
+            archived: false,
+            currentAccountId,
+            clock.UtcNow(),
+            convertedLines);
+
+        entry.Revisions.Add(revision);
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
+        await ledgerRepository.AddEntryAsync(entry, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return MapEntryDetails(entry);
+    }
+
+    public async Task<EntryDetailsDto> ReviseEntryAsync(
+        AccountId currentAccountId,
+        Guid entryId,
+        ReviseEntryDto dto,
+        CancellationToken ct = default)
+    {
+        var entry = await ledgerRepository.GetEntryWithRevisionsAsync(entryId, ct)
+            ?? throw new EntryNotFoundException();
+
+        var group = await GetAuthorizedGroupAsync(currentAccountId, entry.GroupId, requireActive: true, ct);
+        var latest = entry.GetLatestRevision() ?? throw new EntryNotFoundException();
+
+        if (latest.Archived)
+            throw new EntryAlreadyArchivedException();
+
+        if (dto.ExpectedVersion != latest.Version)
+            throw new ConcurrencyException();
+
+        var currency = NormalizeAndValidateCurrency(dto.Currency);
+        var title = NormalizeAndValidateTitle(entry.Type, dto.Title);
+        ValidateMembersAndLines(group, dto.PayerMemberId, entry.Type, dto.Lines);
+
+        var convertedLines = string.Equals(currency, latest.Currency, StringComparison.OrdinalIgnoreCase)
+            ? ConvertLinesForSameCurrency(latest, dto.Lines)
+            : await ConvertLinesForNewCurrencyAsync(currency, dto.Lines, ct);
+
+        var nextRevision = EntryRevision.Create(
+            entry.Id,
+            latest.Version + 1,
+            dto.PayerMemberId,
+            title,
+            currency,
+            archived: false,
+            currentAccountId,
+            clock.UtcNow(),
+            convertedLines);
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
+        await ledgerRepository.AddRevisionAsync(nextRevision, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        entry.Revisions.Add(nextRevision);
+        return MapEntryDetails(entry);
+    }
+
+    public async Task<EntryDetailsDto> ArchiveEntryAsync(
+        AccountId currentAccountId,
+        Guid entryId,
+        ArchiveEntryDto dto,
+        CancellationToken ct = default)
+    {
+        var entry = await ledgerRepository.GetEntryWithRevisionsAsync(entryId, ct)
+            ?? throw new EntryNotFoundException();
+
+        await GetAuthorizedGroupAsync(currentAccountId, entry.GroupId, requireActive: true, ct);
+        var latest = entry.GetLatestRevision() ?? throw new EntryNotFoundException();
+
+        if (latest.Archived)
+            throw new EntryAlreadyArchivedException();
+
+        if (dto.ExpectedVersion != latest.Version)
+            throw new ConcurrencyException();
+
+        var copiedLines = latest.Lines
+            .Select(l => (l.MemberId, l.OriginalAmount, l.AmountPln))
+            .ToList();
+
+        var archiveRevision = EntryRevision.Create(
+            entry.Id,
+            latest.Version + 1,
+            latest.PayerMemberId,
+            latest.Title,
+            latest.Currency,
+            archived: true,
+            currentAccountId,
+            clock.UtcNow(),
+            copiedLines);
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
+        await ledgerRepository.AddRevisionAsync(archiveRevision, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        entry.Revisions.Add(archiveRevision);
+        return MapEntryDetails(entry);
+    }
+
+    public async Task<PagedResult<TimelineItemDto>> GetTimelineAsync(
+        AccountId currentAccountId,
+        Guid groupId,
+        TimelineQueryDto query,
+        CancellationToken ct = default)
+    {
+        await GetAuthorizedGroupAsync(currentAccountId, groupId, requireActive: false, ct);
+
+        var pageNumber = Math.Max(query.PageNumber ?? 1, 1);
+        var pageSize = Math.Clamp(query.PageSize ?? 20, 1, 100);
+        var pagination = new PaginationParams(pageNumber, pageSize);
+
+        var page = await ledgerRepository.GetTimelineAsync(groupId, pagination, ct);
+
+        return new PagedResult<TimelineItemDto>
+        {
+            Items = page.Items.Select(MapTimelineItem).ToList(),
+            CurrentPage = page.CurrentPage,
+            TotalPages = page.TotalPages
+        };
+    }
+
+    public async Task<EntryDetailsDto> GetEntryAsync(
+        AccountId currentAccountId,
+        Guid entryId,
+        CancellationToken ct = default)
+    {
+        var entry = await ledgerRepository.GetEntryWithRevisionsAsync(entryId, ct)
+            ?? throw new EntryNotFoundException();
+
+        await GetAuthorizedGroupAsync(currentAccountId, entry.GroupId, requireActive: false, ct);
+        return MapEntryDetails(entry);
+    }
+
+    private async Task<GroupInfoDto> GetAuthorizedGroupAsync(
+        AccountId currentAccountId,
+        Guid groupId,
+        bool requireActive,
+        CancellationToken ct)
+    {
+        var group = await groupsModuleApi.GetGroupInfoAsync(groupId, ct)
+            ?? throw new GroupNotFoundException();
+
+        if (!group.Members.Any(m => m.AccountId == currentAccountId.Value))
+            throw new NotGroupMemberException();
+
+        if (requireActive && group.IsArchived)
+            throw new GroupArchivedException();
+
+        return group;
+    }
+
+    private static EntryType ParseEntryType(string type)
+    {
+        try
+        {
+            return new EntryType(type);
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidEntryException("Entry type must be EXPENSE or SETTLEMENT.");
+        }
+    }
+
+    private static string NormalizeAndValidateCurrency(string currency)
+    {
+        if (string.IsNullOrWhiteSpace(currency))
+            throw new InvalidEntryException("Currency is required.");
+
+        var normalized = currency.Trim().ToUpperInvariant();
+        if (!CurrencyDecimals.ContainsKey(normalized))
+            throw new InvalidEntryException($"Unsupported currency '{normalized}'.");
+
+        return normalized;
+    }
+
+    private static string NormalizeAndValidateTitle(EntryType entryType, string? title)
+    {
+        if (entryType.Value == EntryType.Settlement)
+            return string.IsNullOrWhiteSpace(title) ? "Spłata" : title.Trim();
+
+        if (string.IsNullOrWhiteSpace(title))
+            throw new InvalidEntryException("Title is required for EXPENSE.");
+
+        return title.Trim();
+    }
+
+    private static void ValidateMembersAndLines(
+        GroupInfoDto group,
+        Guid payerMemberId,
+        EntryType entryType,
+        IReadOnlyList<EntryLineInputDto>? lines)
+    {
+        if (lines is null || lines.Count == 0)
+            throw new InvalidEntryException("At least one entry line is required.");
+
+        if (entryType.Value == EntryType.Settlement && lines.Count != 1)
+            throw new InvalidEntryException("SETTLEMENT must have exactly one line.");
+
+        var memberIds = group.Members.Select(m => m.MemberId).ToHashSet();
+        if (!memberIds.Contains(payerMemberId))
+            throw new InvalidEntryException("Payer must belong to the entry group.");
+
+        var seenMembers = new HashSet<Guid>();
+        foreach (var line in lines)
+        {
+            if (line.OriginalAmount <= 0)
+                throw new InvalidEntryException("Line amount must be greater than zero.");
+
+            if (line.MemberId == payerMemberId)
+                throw new InvalidEntryException("Payer cannot appear in entry lines.");
+
+            if (!memberIds.Contains(line.MemberId))
+                throw new InvalidEntryException("All line members must belong to the entry group.");
+
+            if (!seenMembers.Add(line.MemberId))
+                throw new InvalidEntryException("A member can appear at most once per entry.");
+        }
+    }
+
+    private async Task<List<(Guid MemberId, long OriginalAmount, long AmountPln)>> ConvertLinesForNewCurrencyAsync(
+        string currency,
+        IReadOnlyList<EntryLineInputDto> lines,
+        CancellationToken ct)
+    {
+        if (currency == "PLN")
+        {
+            return lines
+                .Select(l => (l.MemberId, l.OriginalAmount, l.OriginalAmount))
+                .ToList();
+        }
+
+        var rate = await exchangeRateProvider.GetRateToPlnAsync(currency, ct);
+        if (rate <= 0m)
+            throw new ExchangeRateUnavailableException(currency, "Exchange rate must be positive.");
+
+        var decimals = CurrencyDecimals[currency];
+        var scale = Pow10(decimals);
+
+        var result = new List<(Guid, long, long)>(lines.Count);
+        foreach (var line in lines)
+        {
+            var amountPlnDecimal = line.OriginalAmount * rate * 100m / scale;
+            var amountPln = (long)Math.Round(amountPlnDecimal, 0, MidpointRounding.AwayFromZero);
+            if (amountPln <= 0)
+                throw new InvalidEntryException("Converted PLN amount must be greater than zero.");
+
+            result.Add((line.MemberId, line.OriginalAmount, amountPln));
+        }
+
+        return result;
+    }
+
+    private static List<(Guid MemberId, long OriginalAmount, long AmountPln)> ConvertLinesForSameCurrency(
+        EntryRevision previousRevision,
+        IReadOnlyList<EntryLineInputDto> lines)
+    {
+        var previousByMember = previousRevision.Lines.ToDictionary(l => l.MemberId);
+        var totalPrevPln = previousRevision.Lines.Sum(l => l.AmountPln);
+        var totalPrevOriginal = previousRevision.Lines.Sum(l => l.OriginalAmount);
+
+        var result = new List<(Guid, long, long)>(lines.Count);
+        foreach (var line in lines)
+        {
+            long amountPln;
+            if (previousByMember.TryGetValue(line.MemberId, out var prevLine))
+            {
+                if (prevLine.OriginalAmount == line.OriginalAmount)
+                {
+                    amountPln = prevLine.AmountPln;
+                }
+                else
+                {
+                    var scaled = (decimal)line.OriginalAmount * prevLine.AmountPln / prevLine.OriginalAmount;
+                    amountPln = (long)Math.Round(scaled, 0, MidpointRounding.AwayFromZero);
+                }
+            }
+            else
+            {
+                var scaled = (decimal)line.OriginalAmount * totalPrevPln / totalPrevOriginal;
+                amountPln = (long)Math.Round(scaled, 0, MidpointRounding.AwayFromZero);
+            }
+
+            if (amountPln <= 0)
+                throw new InvalidEntryException("Converted PLN amount must be greater than zero.");
+
+            result.Add((line.MemberId, line.OriginalAmount, amountPln));
+        }
+
+        return result;
+    }
+
+    private static decimal Pow10(int exponent)
+    {
+        decimal result = 1m;
+        for (var i = 0; i < exponent; i++)
+            result *= 10m;
+        return result;
+    }
+
+    private static EntryDetailsDto MapEntryDetails(Entry entry)
+    {
+        var orderedRevisions = entry.Revisions
+            .OrderByDescending(r => r.Version)
+            .Select(MapRevision)
+            .ToList();
+
+        return new EntryDetailsDto(
+            entry.Id,
+            entry.GroupId,
+            entry.Type.Value,
+            entry.IdempotencyKey,
+            orderedRevisions[0],
+            orderedRevisions);
+    }
+
+    private static EntryRevisionDto MapRevision(EntryRevision revision)
+        => new(
+            revision.Id,
+            revision.EntryId,
+            revision.Version,
+            revision.PayerMemberId,
+            revision.Title,
+            revision.Currency,
+            revision.Archived,
+            revision.AuthorAccountId.Value,
+            revision.CreatedAt,
+            revision.Lines.Select(l => new EntryLineDto(l.MemberId, l.OriginalAmount, l.AmountPln)).ToList());
+
+    private static TimelineItemDto MapTimelineItem(EntryRevision revision)
+        => new(
+            revision.EntryId,
+            revision.Entry.Type.Value,
+            revision.Id,
+            revision.Version,
+            revision.PayerMemberId,
+            revision.Title,
+            revision.Currency,
+            revision.Archived,
+            revision.AuthorAccountId.Value,
+            revision.CreatedAt,
+            revision.Lines.Select(l => new EntryLineDto(l.MemberId, l.OriginalAmount, l.AmountPln)).ToList());
+}

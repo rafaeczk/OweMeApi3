@@ -1,0 +1,6 @@
+@OweMe.Bootstrapper_HostAddress = http://localhost:5075
+
+GET {{OweMe.Bootstrapper_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
