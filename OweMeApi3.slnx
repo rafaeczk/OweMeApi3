@@ -27,6 +27,7 @@
     <Project Path="OweMe.Modules.Ledger.Core/OweMe.Modules.Ledger.Core.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="OweMe.Modules.Friends.Tests/OweMe.Modules.Friends.Tests.csproj" />
     <Project Path="OweMe.Modules.Ledger.Tests/OweMe.Modules.Ledger.Tests.csproj" />
   </Folder>
   <Folder Name="/Src/Shared/">

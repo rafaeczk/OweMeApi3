@@ -57,6 +57,10 @@ namespace OweMe.Modules.Groups.Core.DAL.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DirectPairKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("Name")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
@@ -67,6 +71,9 @@ namespace OweMe.Modules.Groups.Core.DAL.Migrations
                         .HasColumnType("character varying(16)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DirectPairKey")
+                        .IsUnique();
 
                     b.ToTable("Groups", "groups");
                 });

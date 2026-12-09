@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OweMe.Modules.Friends.Core;
 
 [assembly: InternalsVisibleTo("OweMe.Bootstrapper")]
+[assembly: InternalsVisibleTo("OweMe.Modules.Friends.Tests")]
 namespace OweMe.Modules.Friends.Api;
 
 internal static class Extensions

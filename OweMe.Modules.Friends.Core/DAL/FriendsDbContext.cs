@@ -7,6 +7,7 @@ internal class FriendsDbContext(DbContextOptions<FriendsDbContext> options) : Db
 {
     public DbSet<Account> Accounts { get; set; }
     public DbSet<Friendship> Friendships { get; set; }
+    public DbSet<FriendInviteToken> FriendInviteTokens { get; set; }
     public DbSet<OutboxMessage> OutboxMessages { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

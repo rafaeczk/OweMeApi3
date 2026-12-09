@@ -1,5 +1,8 @@
-﻿using OweMe.Shared.Abstractions.Contexts;
+﻿using OweMe.Shared.Abstractions.Api;
+using OweMe.Shared.Abstractions.Contexts;
 using OweMe.Shared.Abstractions.Time;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using OweMe.Shared.Infrastructure.Api;
 using OweMe.Shared.Infrastructure.Auth;
 using OweMe.Shared.Infrastructure.Contexts;
@@ -70,6 +73,31 @@ internal static class Extensions
 
         services.AddAuth();
 
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            options.AddPolicy(RateLimitPolicies.QrTokenGenerate, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: httpContext.User.Identity?.Name ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.QrTokenRedeem, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: httpContext.User.Identity?.Name ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+        });
+
         services.AddSwaggerGen(swagger =>
         {
             swagger.CustomSchemaIds(x => x.FullName);
@@ -96,6 +124,7 @@ internal static class Extensions
 
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseRateLimiter();
 
         app.MapControllers();
         app.MapGet("/", static context => context.Response.WriteAsync("OweMeApi"));

@@ -45,6 +45,39 @@ namespace OweMe.Modules.Friends.Core.DAL.Migrations
                     b.ToTable("Accounts", "friends");
                 });
 
+            modelBuilder.Entity("OweMe.Modules.Friends.Core.Entities.FriendInviteToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("IssuerAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IssuerAccountId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("FriendInviteTokens", "friends");
+                });
+
             modelBuilder.Entity("OweMe.Modules.Friends.Core.Entities.Friendship", b =>
                 {
                     b.Property<Guid>("AccountAId")
@@ -92,6 +125,17 @@ namespace OweMe.Modules.Friends.Core.DAL.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("OutboxMessages", "friends");
+                });
+
+            modelBuilder.Entity("OweMe.Modules.Friends.Core.Entities.FriendInviteToken", b =>
+                {
+                    b.HasOne("OweMe.Modules.Friends.Core.Entities.Account", "IssuerAccount")
+                        .WithMany()
+                        .HasForeignKey("IssuerAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("IssuerAccount");
                 });
 
             modelBuilder.Entity("OweMe.Modules.Friends.Core.Entities.Friendship", b =>

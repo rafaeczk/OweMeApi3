@@ -18,6 +18,8 @@ internal class GroupConfiguration : IEntityTypeConfiguration<Group>
             .HasMaxLength(16);
 
         builder.Property(g => g.Name).HasMaxLength(255);
+        builder.Property(g => g.DirectPairKey).HasMaxLength(80);
+        builder.HasIndex(g => g.DirectPairKey).IsUnique();
         builder.Property(g => g.CreatedAt).IsRequired();
         builder.Property(g => g.ArchivedAt);
 

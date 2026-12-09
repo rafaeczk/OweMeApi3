@@ -12,6 +12,7 @@ using OweMe.Shared.Infrastructure.Messages;
 using OweMe.Shared.Infrastructure.Postgres;
 
 [assembly: InternalsVisibleTo("OweMe.Modules.Groups.Api")]
+[assembly: InternalsVisibleTo("OweMe.Modules.Friends.Tests")]
 namespace OweMe.Modules.Groups.Core;
 
 public static class Extensions

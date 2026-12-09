@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.10" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OweMe.Modules.Friends.Api\OweMe.Modules.Friends.Api.csproj" />
+    <ProjectReference Include="..\OweMe.Modules.Friends.Contracts\OweMe.Modules.Friends.Contracts.csproj" />
+    <ProjectReference Include="..\OweMe.Modules.Friends.Core\OweMe.Modules.Friends.Core.csproj" />
+    <ProjectReference Include="..\OweMe.Modules.Groups.Contracts\OweMe.Modules.Groups.Contracts.csproj" />
+    <ProjectReference Include="..\OweMe.Modules.Groups.Core\OweMe.Modules.Groups.Core.csproj" />
+    <ProjectReference Include="..\OweMe.Shared.Abstractions\OweMe.Shared.Abstractions.csproj" />
+    <ProjectReference Include="..\Shared.Infrastructure\OweMe.Shared.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

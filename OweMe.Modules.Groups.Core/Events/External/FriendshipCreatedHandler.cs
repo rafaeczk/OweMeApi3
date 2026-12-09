@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OweMe.Modules.Friends.Contracts.Events;
 using OweMe.Modules.Groups.Contracts.Events;
 using OweMe.Modules.Groups.Core.Entities;
@@ -25,6 +26,17 @@ internal class FriendshipCreatedHandler(
 
         await groupRepository.CreateAsync(group, ct);
         await outboxRepository.CreateAsync(new DirectGroupCreated(group.Id, message.AccountAId, message.AccountBId, group.CreatedAt));
-        await unitOfWork.SaveChangesAsync(ct);
+
+        try
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            if (await groupRepository.GetDirectBetweenUsersAsync(message.AccountAId, message.AccountBId, ct) is not null)
+                return;
+
+            throw;
+        }
     }
 }

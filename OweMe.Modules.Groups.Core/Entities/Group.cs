@@ -8,6 +8,7 @@ internal class Group
     public Guid Id { get; private set; }
     public GroupType Type { get; private set; } = null!;
     public string? Name { get; private set; }
+    public string? DirectPairKey { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? ArchivedAt { get; private set; }
 
@@ -34,6 +35,15 @@ internal class Group
         return group;
     }
 
+    public static string CreateDirectPairKey(AccountId first, AccountId second)
+    {
+        var (a, b) = first.Value.CompareTo(second.Value) < 0
+            ? (first.Value, second.Value)
+            : (second.Value, first.Value);
+
+        return $"{a:D}:{b:D}";
+    }
+
     public static Group CreateDirectWithUser(AccountId accountAId, AccountId accountBId, DateTime createdAt)
     {
         if (accountAId == accountBId)
@@ -45,6 +55,7 @@ internal class Group
             Id = groupId,
             Type = new GroupType(GroupType.Direct),
             Name = null,
+            DirectPairKey = CreateDirectPairKey(accountAId, accountBId),
             CreatedAt = createdAt,
             ArchivedAt = null
         };
