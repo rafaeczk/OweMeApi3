@@ -51,4 +51,17 @@ internal class LedgerRepository(LedgerDbContext context) : ILedgerRepository
 
         return new PagedResult<EntryRevision>(items, totalItems, pagination);
     }
+
+    public async Task<IReadOnlyList<EntryRevision>> GetActiveLatestRevisionsAsync(
+        Guid groupId,
+        CancellationToken ct = default)
+        => await context.EntryRevisions
+            .AsNoTracking()
+            .Include(r => r.Lines)
+            .Where(r => r.Entry.GroupId == groupId
+                && !r.Archived
+                && r.Version == context.EntryRevisions
+                    .Where(r2 => r2.EntryId == r.EntryId)
+                    .Max(r2 => r2.Version))
+            .ToListAsync(ct);
 }

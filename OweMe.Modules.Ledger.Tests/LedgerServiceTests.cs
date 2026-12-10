@@ -51,9 +51,9 @@ public sealed class LedgerServiceTests : IDisposable
             IsArchived: false,
             Members:
             [
-                new GroupMemberInfoDto(memberAId, accountAId, null),
-                new GroupMemberInfoDto(memberBId, accountBId, null),
-                new GroupMemberInfoDto(ghostMemberId, null, "Janek (duch)")
+                new GroupMemberInfoDto(memberAId, accountAId, null, "Alicja"),
+                new GroupMemberInfoDto(memberBId, accountBId, null, "Bartek"),
+                new GroupMemberInfoDto(ghostMemberId, null, "Janek (duch)", "Janek (duch)")
             ]));
 
         rateProvider = new FakeCurrencyModuleApi();
@@ -294,6 +294,9 @@ public sealed class LedgerServiceTests : IDisposable
 
         await Assert.ThrowsAsync<NotGroupMemberException>(() =>
             service.GetTimelineAsync(outsiderAccountId, groupId, new TimelineQueryDto()));
+
+        await Assert.ThrowsAsync<NotGroupMemberException>(() =>
+            service.GetGroupSummaryAsync(outsiderAccountId, groupId));
     }
 
     [Fact]
@@ -387,6 +390,89 @@ public sealed class LedgerServiceTests : IDisposable
         Assert.Equal(directGhostId, line.MemberId);
         Assert.Equal(3500, line.OriginalAmount);
         Assert.Equal(3500, line.AmountPln);
+    }
+
+    [Fact]
+    public async Task Test11_GroupSummary_SimplifiesDebtsAcrossMembersAndExcludesZeroBalances()
+    {
+        // A pays 100.00 PLN for B -> B owes A 100.00
+        await service.CreateEntryAsync(
+            accountAId,
+            groupId,
+            new CreateEntryDto("EXPENSE", "sum-1", memberAId, "Kolacja", "PLN", [new EntryLineInputDto(memberBId, 10000)]));
+
+        // B pays 100.00 PLN for Ghost -> Ghost owes B 100.00
+        // Simplified: B is 0, Ghost owes A 100.00
+        await service.CreateEntryAsync(
+            accountBId,
+            groupId,
+            new CreateEntryDto("EXPENSE", "sum-2", memberBId, "Kino", "PLN", [new EntryLineInputDto(ghostMemberId, 10000)]));
+
+        var summaryA = await service.GetGroupSummaryAsync(accountAId, groupId);
+        Assert.Equal(groupId, summaryA.GroupId);
+        Assert.Equal(10000, summaryA.MyBalancePln);
+        var ghostRow = Assert.Single(summaryA.MemberBalances);
+        Assert.Equal(ghostMemberId, ghostRow.MemberId);
+        Assert.Null(ghostRow.AccountId);
+        Assert.Equal("Janek (duch)", ghostRow.DisplayName);
+        Assert.Equal(10000, ghostRow.BalancePln);
+
+        var summaryB = await service.GetGroupSummaryAsync(accountBId, groupId);
+        Assert.Equal(0, summaryB.MyBalancePln);
+        Assert.Empty(summaryB.MemberBalances);
+    }
+
+    [Fact]
+    public async Task Test12_GroupSummary_UsesLatestRevisionIgnoresArchivedAndAppliesSettlement()
+    {
+        // A pays 50.00 PLN for B, then revises to 80.00 PLN
+        var entry1 = await service.CreateEntryAsync(
+            accountAId,
+            groupId,
+            new CreateEntryDto("EXPENSE", "sum-r1", memberAId, "Zakupy", "PLN", [new EntryLineInputDto(memberBId, 5000)]));
+
+        await service.ReviseEntryAsync(
+            accountAId,
+            entry1.Id,
+            new ReviseEntryDto(1, memberAId, "Zakupy korekta", "PLN", [new EntryLineInputDto(memberBId, 8000)]));
+
+        // Entry that gets archived -> must not affect balance
+        var archivedEntry = await service.CreateEntryAsync(
+            accountAId,
+            groupId,
+            new CreateEntryDto("EXPENSE", "sum-r2", memberAId, "Pomyłka", "PLN", [new EntryLineInputDto(memberBId, 99900)]));
+        await service.ArchiveEntryAsync(accountAId, archivedEntry.Id, new ArchiveEntryDto(1));
+
+        // B settles 30.00 PLN back to A -> B still owes A 50.00 PLN
+        await service.CreateEntryAsync(
+            accountBId,
+            groupId,
+            new CreateEntryDto("SETTLEMENT", "sum-r3", memberBId, null, "PLN", [new EntryLineInputDto(memberAId, 3000)]));
+
+        var summaryA = await service.GetGroupSummaryAsync(accountAId, groupId);
+        Assert.Equal(5000, summaryA.MyBalancePln);
+        var bRow = Assert.Single(summaryA.MemberBalances);
+        Assert.Equal(memberBId, bRow.MemberId);
+        Assert.Equal(accountBId, bRow.AccountId);
+        Assert.Equal("Bartek", bRow.DisplayName);
+        Assert.Equal(5000, bRow.BalancePln);
+
+        var summaryB = await service.GetGroupSummaryAsync(accountBId, groupId);
+        Assert.Equal(-5000, summaryB.MyBalancePln);
+        var aRow = Assert.Single(summaryB.MemberBalances);
+        Assert.Equal(memberAId, aRow.MemberId);
+        Assert.Equal(accountAId, aRow.AccountId);
+        Assert.Equal("Alicja", aRow.DisplayName);
+        Assert.Equal(-5000, aRow.BalancePln);
+    }
+
+    [Fact]
+    public async Task Test13_GroupSummary_EmptyGroup_ReturnsZeroAndEmptyList()
+    {
+        var summary = await service.GetGroupSummaryAsync(accountAId, groupId);
+        Assert.Equal(groupId, summary.GroupId);
+        Assert.Equal(0, summary.MyBalancePln);
+        Assert.Empty(summary.MemberBalances);
     }
 
     private sealed class FakeGroupsModuleApi : IGroupsModuleApi

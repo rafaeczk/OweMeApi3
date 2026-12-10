@@ -23,7 +23,11 @@ internal class GroupsModuleApi(IGroupRepository groupRepository) : IGroupsModule
             return null;
 
         var members = group.Members
-            .Select(m => new GroupMemberInfoDto(m.Id, m.AccountId?.Value, m.GhostName))
+            .Select(m => new GroupMemberInfoDto(
+                m.Id,
+                m.AccountId?.Value,
+                m.GhostName,
+                m.Account?.DisplayName ?? m.GhostName))
             .ToList();
 
         return new GroupInfoDto(group.Id, group.ArchivedAt is not null, members);

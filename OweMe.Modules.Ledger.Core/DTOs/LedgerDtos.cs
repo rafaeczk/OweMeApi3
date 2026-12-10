@@ -55,3 +55,14 @@ public record TimelineItemDto(
     Guid AuthorAccountId,
     DateTime CreatedAt,
     IReadOnlyList<EntryLineDto> Lines);
+
+public record MemberBalanceDto(
+    Guid MemberId,
+    Guid? AccountId,
+    string? DisplayName,
+    long BalancePln);
+
+public record GroupSummaryDto(
+    Guid GroupId,
+    long MyBalancePln,
+    IReadOnlyList<MemberBalanceDto> MemberBalances);

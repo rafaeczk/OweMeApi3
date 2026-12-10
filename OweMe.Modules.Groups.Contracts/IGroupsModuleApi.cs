@@ -9,4 +9,4 @@ public interface IGroupsModuleApi
 
 public record GroupInfoDto(Guid Id, bool IsArchived, IReadOnlyList<GroupMemberInfoDto> Members);
 
-public record GroupMemberInfoDto(Guid MemberId, Guid? AccountId, string? GhostName);
+public record GroupMemberInfoDto(Guid MemberId, Guid? AccountId, string? GhostName, string? DisplayName = null);

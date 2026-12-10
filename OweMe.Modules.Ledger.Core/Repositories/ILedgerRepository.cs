@@ -10,4 +10,5 @@ internal interface ILedgerRepository
     Task AddEntryAsync(Entry entry, CancellationToken ct = default);
     Task AddRevisionAsync(EntryRevision revision, CancellationToken ct = default);
     Task<PagedResult<EntryRevision>> GetTimelineAsync(Guid groupId, PaginationParams pagination, CancellationToken ct = default);
+    Task<IReadOnlyList<EntryRevision>> GetActiveLatestRevisionsAsync(Guid groupId, CancellationToken ct = default);
 }

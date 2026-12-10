@@ -11,4 +11,5 @@ internal interface ILedgerService
     Task<EntryDetailsDto> ArchiveEntryAsync(AccountId currentAccountId, Guid entryId, ArchiveEntryDto dto, CancellationToken ct = default);
     Task<PagedResult<TimelineItemDto>> GetTimelineAsync(AccountId currentAccountId, Guid groupId, TimelineQueryDto query, CancellationToken ct = default);
     Task<EntryDetailsDto> GetEntryAsync(AccountId currentAccountId, Guid entryId, CancellationToken ct = default);
+    Task<GroupSummaryDto> GetGroupSummaryAsync(AccountId currentAccountId, Guid groupId, CancellationToken ct = default);
 }

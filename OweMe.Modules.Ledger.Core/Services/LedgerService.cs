@@ -192,6 +192,90 @@ internal class LedgerService(
         return MapEntryDetails(entry);
     }
 
+    public async Task<GroupSummaryDto> GetGroupSummaryAsync(
+        AccountId currentAccountId,
+        Guid groupId,
+        CancellationToken ct = default)
+    {
+        var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, requireActive: false, ct);
+        var myMemberId = group.Members.Single(m => m.AccountId == currentAccountId.Value).MemberId;
+
+        var activeRevisions = await ledgerRepository.GetActiveLatestRevisionsAsync(groupId, ct);
+
+        var netBalances = new Dictionary<Guid, long>();
+        foreach (var revision in activeRevisions)
+        {
+            foreach (var line in revision.Lines)
+            {
+                netBalances[revision.PayerMemberId] =
+                    netBalances.GetValueOrDefault(revision.PayerMemberId) + line.AmountPln;
+                netBalances[line.MemberId] =
+                    netBalances.GetValueOrDefault(line.MemberId) - line.AmountPln;
+            }
+        }
+
+        var myBalance = netBalances.GetValueOrDefault(myMemberId, 0L);
+        var simplifiedForMe = SimplifyDebtsForMember(netBalances, myMemberId);
+
+        var membersById = group.Members.ToDictionary(m => m.MemberId);
+        var memberBalances = simplifiedForMe
+            .OrderByDescending(x => Math.Abs(x.BalancePln))
+            .ThenBy(x => x.OtherMemberId)
+            .Select(x =>
+            {
+                membersById.TryGetValue(x.OtherMemberId, out var member);
+                return new MemberBalanceDto(
+                    x.OtherMemberId,
+                    member?.AccountId,
+                    member?.DisplayName ?? member?.GhostName,
+                    x.BalancePln);
+            })
+            .ToList();
+
+        return new GroupSummaryDto(groupId, myBalance, memberBalances);
+    }
+
+    private static List<(Guid OtherMemberId, long BalancePln)> SimplifyDebtsForMember(
+        Dictionary<Guid, long> netBalances,
+        Guid myMemberId)
+    {
+        var creditors = new PriorityQueue<(Guid MemberId, long Amount), (long NegAmount, Guid MemberId)>();
+        var debtors = new PriorityQueue<(Guid MemberId, long Amount), (long NegAmount, Guid MemberId)>();
+
+        foreach (var (memberId, balance) in netBalances)
+        {
+            if (balance > 0)
+                creditors.Enqueue((memberId, balance), (-balance, memberId));
+            else if (balance < 0)
+                debtors.Enqueue((memberId, -balance), (balance, memberId));
+        }
+
+        var result = new List<(Guid OtherMemberId, long BalancePln)>();
+
+        while (creditors.Count > 0 && debtors.Count > 0)
+        {
+            var creditor = creditors.Dequeue();
+            var debtor = debtors.Dequeue();
+
+            var transfer = Math.Min(creditor.Amount, debtor.Amount);
+
+            if (creditor.MemberId == myMemberId)
+                result.Add((debtor.MemberId, transfer));
+            else if (debtor.MemberId == myMemberId)
+                result.Add((creditor.MemberId, -transfer));
+
+            var remainingCredit = creditor.Amount - transfer;
+            if (remainingCredit > 0)
+                creditors.Enqueue((creditor.MemberId, remainingCredit), (-remainingCredit, creditor.MemberId));
+
+            var remainingDebt = debtor.Amount - transfer;
+            if (remainingDebt > 0)
+                debtors.Enqueue((debtor.MemberId, remainingDebt), (-remainingDebt, debtor.MemberId));
+        }
+
+        return result;
+    }
+
     private async Task<GroupInfoDto> GetAuthorizedGroupAsync(
         AccountId currentAccountId,
         Guid groupId,

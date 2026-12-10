@@ -59,4 +59,11 @@ internal class LedgerController(ILedgerService ledgerService, IContext context) 
         var result = await ledgerService.GetEntryAsync(context.Identity.Id, entryId, ct);
         return Ok(result);
     }
+
+    [HttpGet("groups/{groupId:guid}/summary")]
+    public async Task<ActionResult<GroupSummaryDto>> GetGroupSummary(Guid groupId, CancellationToken ct)
+    {
+        var result = await ledgerService.GetGroupSummaryAsync(context.Identity.Id, groupId, ct);
+        return Ok(result);
+    }
 }
