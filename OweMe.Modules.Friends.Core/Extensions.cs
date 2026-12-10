@@ -49,7 +49,7 @@ public static class Extensions
                 },
                 logger: sp.GetRequiredService<ILogger<OutboxProcessorWorker<IOutboxMessagesRepository>>>()));
 
-        services.AddTransient<IFriendsService, FriendsService>();
+        services.AddScoped<FriendshipCreator>();
         services.AddTransient<IFriendsModuleApi, FriendsModuleApi>();
 
         services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<ModuleMarker>());

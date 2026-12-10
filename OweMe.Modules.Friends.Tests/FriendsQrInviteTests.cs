@@ -9,6 +9,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OweMe.Modules.Friends.Api.Controllers;
 using OweMe.Modules.Friends.Contracts.Events;
+using OweMe.Modules.Friends.Core.Commands;
 using OweMe.Modules.Friends.Core.DAL;
 using OweMe.Modules.Friends.Core.DAL.Repositories;
 using OweMe.Modules.Friends.Core.DTOs;
@@ -45,7 +46,7 @@ public sealed class FriendsQrInviteTests : IDisposable
     private readonly FakeClock clock;
     private readonly IModuleSerializer serializer;
     private readonly QrInviteOptions qrOptions;
-    private readonly FriendsService friendsService;
+    private readonly FriendsHandlers handlers;
     private readonly FriendshipCreatedHandler groupsHandler;
 
     private readonly AccountId aliceId = new(Guid.NewGuid());
@@ -74,7 +75,7 @@ public sealed class FriendsQrInviteTests : IDisposable
 
         SeedAccounts();
 
-        friendsService = CreateFriendsService(friendsDb, new FriendsOutboxRepo(friendsDb, clock, serializer));
+        handlers = CreateHandlers(friendsDb, new FriendsOutboxRepo(friendsDb, clock, serializer));
         groupsHandler = new FriendshipCreatedHandler(
             new GroupRepository(groupsDb),
             new GroupsOutboxRepo(groupsDb, clock, serializer),
@@ -104,15 +105,19 @@ public sealed class FriendsQrInviteTests : IDisposable
         groupsDb.SaveChanges();
     }
 
-    private FriendsService CreateFriendsService(FriendsDbContext db, IOutboxMessagesRepository outboxRepo)
-        => new(
-            new FriendsAccountRepo(db),
-            new FriendshipRepository(db),
-            new FriendInviteTokenRepository(db),
-            outboxRepo,
-            new FriendsUnitOfWork(db),
-            clock,
-            qrOptions);
+    private FriendsHandlers CreateHandlers(FriendsDbContext db, IOutboxMessagesRepository outboxRepo)
+    {
+        var accountRepo = new FriendsAccountRepo(db);
+        var friendshipRepo = new FriendshipRepository(db);
+        var tokenRepo = new FriendInviteTokenRepository(db);
+        var uow = new FriendsUnitOfWork(db);
+        var creator = new FriendshipCreator(friendshipRepo, outboxRepo, clock);
+
+        return new FriendsHandlers(
+            new AddFriendByEmailCommandHandler(accountRepo, creator, uow),
+            new GenerateQrTokenCommandHandler(accountRepo, tokenRepo, uow, clock, qrOptions),
+            new RedeemQrTokenCommandHandler(accountRepo, tokenRepo, creator, uow, clock, qrOptions));
+    }
 
     private async Task<int> ProcessFriendsOutboxAsync()
     {
@@ -133,9 +138,9 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test01_ValidToken_CreatesFriendshipPublishesOneEventAndCreatesDirectGroup()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
 
-        var result = await friendsService.RedeemQrTokenAsync(bobId, qr.Token);
+        var result = await handlers.RedeemQrTokenAsync(bobId, qr.Token);
 
         Assert.Equal(aliceId.Value, result.Id);
         Assert.Equal("Alice", result.DisplayName);
@@ -162,11 +167,11 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test02_SameTokenUsedTwice_Returns410()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
-        await friendsService.RedeemQrTokenAsync(bobId, qr.Token);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
+        await handlers.RedeemQrTokenAsync(bobId, qr.Token);
 
         var ex = await Assert.ThrowsAsync<InvalidOrExpiredQrTokenException>(() =>
-            friendsService.RedeemQrTokenAsync(charlieId, qr.Token));
+            handlers.RedeemQrTokenAsync(charlieId, qr.Token));
 
         Assert.Equal(HttpStatusCode.Gone, ex.StatusCode);
     }
@@ -174,34 +179,34 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test03_ExpiredTokenAfterGracePeriod_Returns410()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
 
         // Within grace period (30s lifetime + 4s < 35s) -> still valid
         clock.Advance(TimeSpan.FromSeconds(34));
-        var okQr = await friendsService.GenerateQrTokenAsync(charlieId);
+        var okQr = await handlers.GenerateQrTokenAsync(charlieId);
 
         // Advance past lifetime + grace (35s total) for alice's token
         clock.Advance(TimeSpan.FromSeconds(1));
         var ex = await Assert.ThrowsAsync<InvalidOrExpiredQrTokenException>(() =>
-            friendsService.RedeemQrTokenAsync(bobId, qr.Token));
+            handlers.RedeemQrTokenAsync(bobId, qr.Token));
 
         Assert.Equal(HttpStatusCode.Gone, ex.StatusCode);
 
         // Charlie's token is still valid (only 1s old)
-        var charlieResult = await friendsService.RedeemQrTokenAsync(bobId, okQr.Token);
+        var charlieResult = await handlers.RedeemQrTokenAsync(bobId, okQr.Token);
         Assert.Equal(charlieId.Value, charlieResult.Id);
     }
 
     [Fact]
     public async Task Test04_NonExistentToken_ReturnsSameResponseAsExpired()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
         clock.Advance(TimeSpan.FromSeconds(36));
 
         var expiredEx = await Assert.ThrowsAsync<InvalidOrExpiredQrTokenException>(() =>
-            friendsService.RedeemQrTokenAsync(bobId, qr.Token));
+            handlers.RedeemQrTokenAsync(bobId, qr.Token));
         var missingEx = await Assert.ThrowsAsync<InvalidOrExpiredQrTokenException>(() =>
-            friendsService.RedeemQrTokenAsync(bobId, "completely-invalid-nonexistent-token"));
+            handlers.RedeemQrTokenAsync(bobId, "completely-invalid-nonexistent-token"));
 
         Assert.Equal(HttpStatusCode.Gone, expiredEx.StatusCode);
         Assert.Equal(expiredEx.StatusCode, missingEx.StatusCode);
@@ -211,10 +216,10 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test05_RedeemOwnToken_Returns400AndDoesNotConsumeToken()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
 
         var ex = await Assert.ThrowsAsync<CannotAddSelfAsFriendException>(() =>
-            friendsService.RedeemQrTokenAsync(aliceId, qr.Token));
+            handlers.RedeemQrTokenAsync(aliceId, qr.Token));
 
         Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
 
@@ -222,18 +227,18 @@ public sealed class FriendsQrInviteTests : IDisposable
         Assert.Null(storedToken.UsedAt);
 
         // Bob can still redeem the unconsumed token
-        var result = await friendsService.RedeemQrTokenAsync(bobId, qr.Token);
+        var result = await handlers.RedeemQrTokenAsync(bobId, qr.Token);
         Assert.Equal(aliceId.Value, result.Id);
     }
 
     [Fact]
     public async Task Test06_AlreadyFriends_Returns200WithAlreadyFriendsTrueAndNoDuplicates()
     {
-        await friendsService.AddFriendByEmailAsync(aliceId, "bob@example.com");
+        await handlers.AddFriendByEmailAsync(aliceId, "bob@example.com");
         var initialOutboxCount = await friendsDb.OutboxMessages.CountAsync();
 
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
-        var result = await friendsService.RedeemQrTokenAsync(bobId, qr.Token);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
+        var result = await handlers.RedeemQrTokenAsync(bobId, qr.Token);
 
         Assert.Equal(aliceId.Value, result.Id);
         Assert.Equal("Alice", result.DisplayName);
@@ -259,7 +264,7 @@ public sealed class FriendsQrInviteTests : IDisposable
                     FriendsAccount.Create(charlieId, "charlie@example.com", "Charlie"));
                 await setupDb.SaveChangesAsync();
 
-                var setupService = CreateFriendsService(setupDb, new FriendsOutboxRepo(setupDb, clock, serializer));
+                var setupService = CreateHandlers(setupDb, new FriendsOutboxRepo(setupDb, clock, serializer));
                 var qr = await setupService.GenerateQrTokenAsync(aliceId);
 
                 await using var db1 = new FriendsDbContext(new DbContextOptionsBuilder<FriendsDbContext>().UseSqlite(connStr).Options);
@@ -269,8 +274,8 @@ public sealed class FriendsQrInviteTests : IDisposable
                 await db1.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout = 5000;");
                 await db2.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout = 5000;");
 
-                var svc1 = CreateFriendsService(db1, new FriendsOutboxRepo(db1, clock, serializer));
-                var svc2 = CreateFriendsService(db2, new FriendsOutboxRepo(db2, clock, serializer));
+                var svc1 = CreateHandlers(db1, new FriendsOutboxRepo(db1, clock, serializer));
+                var svc2 = CreateHandlers(db2, new FriendsOutboxRepo(db2, clock, serializer));
 
                 var t1 = Task.Run(async () =>
                 {
@@ -299,25 +304,25 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test08_GeneratingNewToken_InvalidatesPreviousToken()
     {
-        var first = await friendsService.GenerateQrTokenAsync(aliceId);
+        var first = await handlers.GenerateQrTokenAsync(aliceId);
         clock.Advance(TimeSpan.FromSeconds(1));
-        var second = await friendsService.GenerateQrTokenAsync(aliceId);
+        var second = await handlers.GenerateQrTokenAsync(aliceId);
 
         // Even after advancing past grace period from first's invalidated ExpiresAt (now)
         clock.Advance(TimeSpan.FromSeconds(6));
 
         var ex = await Assert.ThrowsAsync<InvalidOrExpiredQrTokenException>(() =>
-            friendsService.RedeemQrTokenAsync(bobId, first.Token));
+            handlers.RedeemQrTokenAsync(bobId, first.Token));
         Assert.Equal(HttpStatusCode.Gone, ex.StatusCode);
 
-        var ok = await friendsService.RedeemQrTokenAsync(bobId, second.Token);
+        var ok = await handlers.RedeemQrTokenAsync(bobId, second.Token);
         Assert.Equal(aliceId.Value, ok.Id);
     }
 
     [Fact]
     public async Task Test09_DatabaseStoresOnlyTokenHash_NeverPlaintextToken()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
 
         var stored = await friendsDb.FriendInviteTokens.SingleAsync();
         Assert.NotEqual(qr.Token, stored.TokenHash);
@@ -342,26 +347,26 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test11_ExistingEmailPathBehavior_RemainsIdentical()
     {
-        var added = await friendsService.AddFriendByEmailAsync(aliceId, "  BOB@example.com  ");
+        var added = await handlers.AddFriendByEmailAsync(aliceId, "  BOB@example.com  ");
         Assert.Equal(bobId.Value, added.Id);
         Assert.Equal("bob@example.com", added.Email);
         Assert.Equal("Bob", added.DisplayName);
 
         await Assert.ThrowsAsync<AlreadyFriendsException>(() =>
-            friendsService.AddFriendByEmailAsync(aliceId, "bob@example.com"));
+            handlers.AddFriendByEmailAsync(aliceId, "bob@example.com"));
 
         await Assert.ThrowsAsync<FriendAccountNotFoundException>(() =>
-            friendsService.AddFriendByEmailAsync(aliceId, "missing@example.com"));
+            handlers.AddFriendByEmailAsync(aliceId, "missing@example.com"));
 
         await Assert.ThrowsAsync<CannotAddSelfAsFriendException>(() =>
-            friendsService.AddFriendByEmailAsync(aliceId, "alice@example.com"));
+            handlers.AddFriendByEmailAsync(aliceId, "alice@example.com"));
     }
 
     [Fact]
     public async Task Test12_GroupEventHandlerExecutedTwice_CreatesSingleDirectGroup()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
-        await friendsService.RedeemQrTokenAsync(bobId, qr.Token);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
+        await handlers.RedeemQrTokenAsync(bobId, qr.Token);
 
         var msg = await friendsDb.OutboxMessages.SingleAsync();
         var @event = serializer.Deserialize<FriendshipCreated>(Encoding.UTF8.GetBytes(msg.Content))!;
@@ -377,8 +382,8 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test13_WhenGroupHandlerFails_FriendshipStillExistsAndRetryCreatesGroup()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
-        await friendsService.RedeemQrTokenAsync(bobId, qr.Token);
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
+        await handlers.RedeemQrTokenAsync(bobId, qr.Token);
 
         var msg = await friendsDb.OutboxMessages.SingleAsync();
         var @event = serializer.Deserialize<FriendshipCreated>(Encoding.UTF8.GetBytes(msg.Content))!;
@@ -407,8 +412,8 @@ public sealed class FriendsQrInviteTests : IDisposable
     [Fact]
     public async Task Test14_WhenOutboxPublishFails_NoFriendshipAndTokenRemainsUnconsumed()
     {
-        var qr = await friendsService.GenerateQrTokenAsync(aliceId);
-        var failingService = CreateFriendsService(friendsDb, new FailingOutboxRepository());
+        var qr = await handlers.GenerateQrTokenAsync(aliceId);
+        var failingService = CreateHandlers(friendsDb, new FailingOutboxRepository());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             failingService.RedeemQrTokenAsync(bobId, qr.Token));
@@ -420,8 +425,23 @@ public sealed class FriendsQrInviteTests : IDisposable
         Assert.Null(storedToken.UsedAt);
 
         // Token can still be redeemed afterwards
-        var result = await friendsService.RedeemQrTokenAsync(bobId, qr.Token);
+        var result = await handlers.RedeemQrTokenAsync(bobId, qr.Token);
         Assert.Equal(aliceId.Value, result.Id);
+    }
+
+    private sealed class FriendsHandlers(
+        AddFriendByEmailCommandHandler addByEmail,
+        GenerateQrTokenCommandHandler generateQr,
+        RedeemQrTokenCommandHandler redeemQr)
+    {
+        public Task<FriendDto> AddFriendByEmailAsync(AccountId currentAccountId, string email, CancellationToken ct = default)
+            => addByEmail.HandleAsync(new AddFriendByEmailCommand(currentAccountId, email), ct);
+
+        public Task<QrTokenDto> GenerateQrTokenAsync(AccountId currentAccountId, CancellationToken ct = default)
+            => generateQr.HandleAsync(new GenerateQrTokenCommand(currentAccountId), ct);
+
+        public Task<QrFriendDto> RedeemQrTokenAsync(AccountId currentAccountId, string token, CancellationToken ct = default)
+            => redeemQr.HandleAsync(new RedeemQrTokenCommand(currentAccountId, token), ct);
     }
 
     private sealed class FakeClock(DateTime initialUtcNow) : IClock
