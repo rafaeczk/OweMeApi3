@@ -40,7 +40,7 @@ internal class GroupsService(
         };
     }
 
-    public async Task<GroupDto> GetGroupAsync(AccountId currentAccountId, Guid groupId, CancellationToken ct = default)
+    public async Task<GroupDto> GetGroupAsync(AccountId currentAccountId, GroupId groupId, CancellationToken ct = default)
     {
         var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, ct);
         return MapGroup(group);
@@ -118,7 +118,7 @@ internal class GroupsService(
         return MapGroup(group, new Dictionary<Guid, Account> { [creator.Id.Value] = creator });
     }
 
-    public async Task<GroupMemberDto> AddUserMemberAsync(AccountId currentAccountId, Guid groupId, AddUserMemberDto dto, CancellationToken ct = default)
+    public async Task<GroupMemberDto> AddUserMemberAsync(AccountId currentAccountId, GroupId groupId, AddUserMemberDto dto, CancellationToken ct = default)
     {
         var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, ct);
 
@@ -134,7 +134,7 @@ internal class GroupsService(
         return MapMember(member, targetAccount);
     }
 
-    public async Task<GroupMemberDto> AddGhostMemberAsync(AccountId currentAccountId, Guid groupId, AddGhostMemberDto dto, CancellationToken ct = default)
+    public async Task<GroupMemberDto> AddGhostMemberAsync(AccountId currentAccountId, GroupId groupId, AddGhostMemberDto dto, CancellationToken ct = default)
     {
         var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, ct);
 
@@ -147,28 +147,28 @@ internal class GroupsService(
         return MapMember(member);
     }
 
-    public async Task RemoveMemberAsync(AccountId currentAccountId, Guid groupId, Guid memberId, CancellationToken ct = default)
+    public async Task RemoveMemberAsync(AccountId currentAccountId, GroupId groupId, GroupMemberId memberId, CancellationToken ct = default)
     {
         var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, ct);
         group.RemoveMember(memberId);
         await unitOfWork.SaveChangesAsync(ct);
     }
 
-    public async Task RenameGroupAsync(AccountId currentAccountId, Guid groupId, RenameGroupDto dto, CancellationToken ct = default)
+    public async Task RenameGroupAsync(AccountId currentAccountId, GroupId groupId, RenameGroupDto dto, CancellationToken ct = default)
     {
         var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, ct);
         group.Rename(dto.Name);
         await unitOfWork.SaveChangesAsync(ct);
     }
 
-    public async Task ArchiveGroupAsync(AccountId currentAccountId, Guid groupId, CancellationToken ct = default)
+    public async Task ArchiveGroupAsync(AccountId currentAccountId, GroupId groupId, CancellationToken ct = default)
     {
         var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, ct);
         group.Archive(clock.UtcNow());
         await unitOfWork.SaveChangesAsync(ct);
     }
 
-    private async Task<Group> GetAuthorizedGroupAsync(AccountId currentAccountId, Guid groupId, CancellationToken ct)
+    private async Task<Group> GetAuthorizedGroupAsync(AccountId currentAccountId, GroupId groupId, CancellationToken ct)
     {
         var group = await groupRepository.GetAsync(groupId, ct)
             ?? throw new GroupNotFoundException();

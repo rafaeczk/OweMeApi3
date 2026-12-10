@@ -9,11 +9,14 @@ internal class EntryConfiguration : IEntityTypeConfiguration<Entry>
     public void Configure(EntityTypeBuilder<Entry> builder)
     {
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasConversion(x => x.Value, x => new(x));
 
         builder.Ignore(e => e.Version);
         builder.Ignore(e => e.Events);
 
-        builder.Property(e => e.GroupId).IsRequired();
+        builder.Property(e => e.GroupId)
+            .HasConversion(x => x.Value, x => new(x))
+            .IsRequired();
 
         builder.Property(e => e.Type)
             .HasConversion(

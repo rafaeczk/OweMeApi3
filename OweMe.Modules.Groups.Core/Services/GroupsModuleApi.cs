@@ -13,7 +13,7 @@ internal class GroupsModuleApi(IGroupRepository groupRepository) : IGroupsModule
     public async Task<Guid?> GetDirectGroupIdAsync(Guid accountAId, Guid accountBId, CancellationToken ct = default)
     {
         var group = await groupRepository.GetDirectBetweenUsersAsync(accountAId, accountBId, ct);
-        return group?.Id;
+        return group?.Id?.Value;
     }
 
     public async Task<GroupInfoDto?> GetGroupInfoAsync(Guid groupId, CancellationToken ct = default)

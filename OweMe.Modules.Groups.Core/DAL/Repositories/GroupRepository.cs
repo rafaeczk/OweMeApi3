@@ -12,7 +12,7 @@ internal class GroupRepository(GroupsDbContext context) : IGroupRepository
 {
     private readonly GroupsDbContext context = context;
 
-    public Task<Group?> GetAsync(Guid id, CancellationToken ct = default)
+    public Task<Group?> GetAsync(GroupId id, CancellationToken ct = default)
         => context.Groups
             .Include(g => g.Members)
                 .ThenInclude(m => m.Account)
@@ -45,7 +45,7 @@ internal class GroupRepository(GroupsDbContext context) : IGroupRepository
                 g.Members.Any(m => m.AccountId == null && m.GhostName != null && m.GhostName.ToLower() == normalized), ct);
     }
 
-    public Task<bool> IsMemberAsync(Guid groupId, AccountId accountId, CancellationToken ct = default)
+    public Task<bool> IsMemberAsync(GroupId groupId, AccountId accountId, CancellationToken ct = default)
         => context.GroupMembers.AnyAsync(m => m.GroupId == groupId && m.AccountId == accountId, ct);
 
     public async Task CreateAsync(Group group, CancellationToken ct = default)

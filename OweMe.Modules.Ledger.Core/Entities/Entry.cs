@@ -1,10 +1,11 @@
+using OweMe.Shared.Abstractions.Kernel.Ids;
 using OweMe.Shared.Abstractions.Kernel.Types;
 
 namespace OweMe.Modules.Ledger.Core.Entities;
 
-internal class Entry : AggregateRoot<Guid>
+internal class Entry : AggregateRoot<EntryId>
 {
-    public Guid GroupId { get; private set; }
+    public GroupId GroupId { get; private set; } = null!;
     public EntryType Type { get; private set; } = null!;
     public string IdempotencyKey { get; private set; } = null!;
 
@@ -12,7 +13,7 @@ internal class Entry : AggregateRoot<Guid>
 
     private Entry() { }
 
-    public static Entry Create(Guid groupId, EntryType type, string idempotencyKey)
+    public static Entry Create(GroupId groupId, EntryType type, string idempotencyKey)
     {
         var entry = new Entry
         {

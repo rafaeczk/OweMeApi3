@@ -4,11 +4,11 @@ namespace OweMe.Modules.Ledger.Core.Entities;
 
 internal class EntryRevision
 {
-    public Guid Id { get; private set; }
-    public Guid EntryId { get; private set; }
+    public EntryRevisionId Id { get; private set; } = null!;
+    public EntryId EntryId { get; private set; } = null!;
     public Entry Entry { get; private set; } = null!;
     public int Version { get; private set; }
-    public Guid PayerMemberId { get; private set; }
+    public GroupMemberId PayerMemberId { get; private set; } = null!;
     public string Title { get; private set; } = null!;
     public string Currency { get; private set; } = null!;
     public bool Archived { get; private set; }
@@ -20,17 +20,17 @@ internal class EntryRevision
     private EntryRevision() { }
 
     public static EntryRevision Create(
-        Guid entryId,
+        EntryId entryId,
         int version,
-        Guid payerMemberId,
+        GroupMemberId payerMemberId,
         string title,
         string currency,
         bool archived,
         AccountId authorAccountId,
         DateTime createdAt,
-        IEnumerable<(Guid MemberId, long OriginalAmount, long AmountPln)> lines)
+        IEnumerable<(GroupMemberId MemberId, long OriginalAmount, long AmountPln)> lines)
     {
-        var revisionId = Guid.NewGuid();
+        EntryRevisionId revisionId = Guid.NewGuid();
         var revision = new EntryRevision
         {
             Id = revisionId,

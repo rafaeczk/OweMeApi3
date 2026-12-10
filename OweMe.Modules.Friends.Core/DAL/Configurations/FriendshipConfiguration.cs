@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OweMe.Modules.Friends.Core.Entities;
+using OweMe.Shared.Abstractions.Kernel.Ids;
 
 namespace OweMe.Modules.Friends.Core.DAL.Configurations;
 
@@ -12,6 +13,11 @@ internal class FriendshipConfiguration : IEntityTypeConfiguration<Friendship>
 
         builder.Property(f => f.AccountAId).HasConversion(x => x.Value, x => new(x));
         builder.Property(f => f.AccountBId).HasConversion(x => x.Value, x => new(x));
+
+        builder.Property(f => f.DirectGroupId)
+            .HasConversion(
+                x => x == null! ? (Guid?)null : x.Value,
+                x => x == null ? null : new GroupId(x.Value));
 
         builder.HasIndex(f => f.DirectGroupId).IsUnique();
 

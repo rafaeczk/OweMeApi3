@@ -5,7 +5,7 @@ namespace OweMe.Modules.Groups.Core.Entities;
 
 internal class Group
 {
-    public Guid Id { get; private set; }
+    public GroupId Id { get; private set; } = null!;
     public GroupType Type { get; private set; } = null!;
     public string? Name { get; private set; }
     public string? DirectPairKey { get; private set; }
@@ -21,7 +21,7 @@ internal class Group
         if (string.IsNullOrWhiteSpace(name))
             throw new InvalidGroupNameException();
 
-        var groupId = Guid.NewGuid();
+        GroupId groupId = Guid.NewGuid();
         var group = new Group
         {
             Id = groupId,
@@ -49,7 +49,7 @@ internal class Group
         if (accountAId == accountBId)
             throw new CannotCreateDirectGroupWithSelfException();
 
-        var groupId = Guid.NewGuid();
+        GroupId groupId = Guid.NewGuid();
         var group = new Group
         {
             Id = groupId,
@@ -67,7 +67,7 @@ internal class Group
 
     public static Group CreateDirectWithGhost(AccountId creatorId, string ghostName, DateTime createdAt)
     {
-        var groupId = Guid.NewGuid();
+        GroupId groupId = Guid.NewGuid();
         var group = new Group
         {
             Id = groupId,
@@ -110,7 +110,7 @@ internal class Group
         return member;
     }
 
-    public void RemoveMember(Guid memberId)
+    public void RemoveMember(GroupMemberId memberId)
     {
         EnsureModifiableGroup();
 

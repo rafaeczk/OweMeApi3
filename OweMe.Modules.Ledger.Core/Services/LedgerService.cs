@@ -27,7 +27,7 @@ internal class LedgerService(
 
     public async Task<EntryDetailsDto> CreateEntryAsync(
         AccountId currentAccountId,
-        Guid groupId,
+        GroupId groupId,
         CreateEntryDto dto,
         CancellationToken ct = default)
     {
@@ -72,7 +72,7 @@ internal class LedgerService(
 
     public async Task<EntryDetailsDto> ReviseEntryAsync(
         AccountId currentAccountId,
-        Guid entryId,
+        EntryId entryId,
         ReviseEntryDto dto,
         CancellationToken ct = default)
     {
@@ -118,7 +118,7 @@ internal class LedgerService(
 
     public async Task<EntryDetailsDto> ArchiveEntryAsync(
         AccountId currentAccountId,
-        Guid entryId,
+        EntryId entryId,
         ArchiveEntryDto dto,
         CancellationToken ct = default)
     {
@@ -160,7 +160,7 @@ internal class LedgerService(
 
     public async Task<PagedResult<TimelineItemDto>> GetTimelineAsync(
         AccountId currentAccountId,
-        Guid groupId,
+        GroupId groupId,
         TimelineQueryDto query,
         CancellationToken ct = default)
     {
@@ -182,7 +182,7 @@ internal class LedgerService(
 
     public async Task<EntryDetailsDto> GetEntryAsync(
         AccountId currentAccountId,
-        Guid entryId,
+        EntryId entryId,
         CancellationToken ct = default)
     {
         var entry = await ledgerRepository.GetEntryWithRevisionsAsync(entryId, ct)
@@ -194,7 +194,7 @@ internal class LedgerService(
 
     public async Task<GroupSummaryDto> GetGroupSummaryAsync(
         AccountId currentAccountId,
-        Guid groupId,
+        GroupId groupId,
         CancellationToken ct = default)
     {
         var group = await GetAuthorizedGroupAsync(currentAccountId, groupId, requireActive: false, ct);
@@ -278,7 +278,7 @@ internal class LedgerService(
 
     private async Task<GroupInfoDto> GetAuthorizedGroupAsync(
         AccountId currentAccountId,
-        Guid groupId,
+        GroupId groupId,
         bool requireActive,
         CancellationToken ct)
     {
@@ -360,7 +360,7 @@ internal class LedgerService(
         }
     }
 
-    private async Task<List<(Guid MemberId, long OriginalAmount, long AmountPln)>> ConvertLinesForNewCurrencyAsync(
+    private async Task<List<(GroupMemberId MemberId, long OriginalAmount, long AmountPln)>> ConvertLinesForNewCurrencyAsync(
         CurrencyDto currencyInfo,
         IReadOnlyList<EntryLineInputDto> lines,
         CancellationToken ct)
@@ -368,7 +368,7 @@ internal class LedgerService(
         if (currencyInfo.Code == "PLN")
         {
             return lines
-                .Select(l => (l.MemberId, l.OriginalAmount, l.OriginalAmount))
+                .Select(l => ((GroupMemberId)l.MemberId, l.OriginalAmount, l.OriginalAmount))
                 .ToList();
         }
 
@@ -378,7 +378,7 @@ internal class LedgerService(
 
         var scale = Pow10(currencyInfo.Decimals);
 
-        var result = new List<(Guid, long, long)>(lines.Count);
+        var result = new List<(GroupMemberId, long, long)>(lines.Count);
         foreach (var line in lines)
         {
             var amountPlnDecimal = line.OriginalAmount * rate * 100m / scale;
@@ -392,7 +392,7 @@ internal class LedgerService(
         return result;
     }
 
-    private static List<(Guid MemberId, long OriginalAmount, long AmountPln)> ConvertLinesForSameCurrency(
+    private static List<(GroupMemberId MemberId, long OriginalAmount, long AmountPln)> ConvertLinesForSameCurrency(
         EntryRevision previousRevision,
         IReadOnlyList<EntryLineInputDto> lines)
     {
@@ -400,7 +400,7 @@ internal class LedgerService(
         var totalPrevPln = previousRevision.Lines.Sum(l => l.AmountPln);
         var totalPrevOriginal = previousRevision.Lines.Sum(l => l.OriginalAmount);
 
-        var result = new List<(Guid, long, long)>(lines.Count);
+        var result = new List<(GroupMemberId, long, long)>(lines.Count);
         foreach (var line in lines)
         {
             long amountPln;

@@ -5,8 +5,8 @@ namespace OweMe.Modules.Groups.Core.Entities;
 
 internal class GroupMember
 {
-    public Guid Id { get; private set; }
-    public Guid GroupId { get; private set; }
+    public GroupMemberId Id { get; private set; } = null!;
+    public GroupId GroupId { get; private set; } = null!;
     public Group Group { get; private set; } = null!;
     public AccountId? AccountId { get; private set; }
     public Account? Account { get; private set; }
@@ -19,7 +19,7 @@ internal class GroupMember
 
     private GroupMember() { }
 
-    public static GroupMember CreateUser(Guid groupId, AccountId accountId, AccountId addedBy, DateTime addedAt)
+    public static GroupMember CreateUser(GroupId groupId, AccountId accountId, AccountId addedBy, DateTime addedAt)
     {
         return new GroupMember
         {
@@ -32,7 +32,7 @@ internal class GroupMember
         };
     }
 
-    public static GroupMember CreateGhost(Guid groupId, string ghostName, AccountId addedBy, DateTime addedAt)
+    public static GroupMember CreateGhost(GroupId groupId, string ghostName, AccountId addedBy, DateTime addedAt)
     {
         if (string.IsNullOrWhiteSpace(ghostName))
             throw new InvalidGhostNameException();

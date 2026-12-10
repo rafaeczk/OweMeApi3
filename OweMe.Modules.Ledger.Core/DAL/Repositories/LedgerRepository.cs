@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OweMe.Modules.Ledger.Core.Entities;
 using OweMe.Modules.Ledger.Core.Repositories;
+using OweMe.Shared.Abstractions.Kernel.Ids;
 using OweMe.Shared.Abstractions.Pagination;
 
 namespace OweMe.Modules.Ledger.Core.DAL.Repositories;
@@ -9,14 +10,14 @@ internal class LedgerRepository(LedgerDbContext context) : ILedgerRepository
 {
     private readonly LedgerDbContext context = context;
 
-    public Task<Entry?> GetEntryWithRevisionsAsync(Guid entryId, CancellationToken ct = default)
+    public Task<Entry?> GetEntryWithRevisionsAsync(EntryId entryId, CancellationToken ct = default)
         => context.Entries
             .AsNoTracking()
             .Include(e => e.Revisions)
                 .ThenInclude(r => r.Lines)
             .SingleOrDefaultAsync(e => e.Id == entryId, ct);
 
-    public Task<Entry?> GetByIdempotencyKeyAsync(Guid groupId, string idempotencyKey, CancellationToken ct = default)
+    public Task<Entry?> GetByIdempotencyKeyAsync(GroupId groupId, string idempotencyKey, CancellationToken ct = default)
         => context.Entries
             .AsNoTracking()
             .Include(e => e.Revisions)
@@ -30,7 +31,7 @@ internal class LedgerRepository(LedgerDbContext context) : ILedgerRepository
         => await context.EntryRevisions.AddAsync(revision, ct);
 
     public async Task<PagedResult<EntryRevision>> GetTimelineAsync(
-        Guid groupId,
+        GroupId groupId,
         PaginationParams pagination,
         CancellationToken ct = default)
     {
@@ -53,7 +54,7 @@ internal class LedgerRepository(LedgerDbContext context) : ILedgerRepository
     }
 
     public async Task<IReadOnlyList<EntryRevision>> GetActiveLatestRevisionsAsync(
-        Guid groupId,
+        GroupId groupId,
         CancellationToken ct = default)
         => await context.EntryRevisions
             .AsNoTracking()

@@ -10,8 +10,11 @@ internal class GroupMemberConfiguration : IEntityTypeConfiguration<GroupMember>
     public void Configure(EntityTypeBuilder<GroupMember> builder)
     {
         builder.HasKey(m => m.Id);
+        builder.Property(m => m.Id).HasConversion(x => x.Value, x => new(x));
 
-        builder.Property(m => m.GroupId).IsRequired();
+        builder.Property(m => m.GroupId)
+            .HasConversion(x => x.Value, x => new(x))
+            .IsRequired();
 
         builder.Property(m => m.AccountId)
             .HasConversion(

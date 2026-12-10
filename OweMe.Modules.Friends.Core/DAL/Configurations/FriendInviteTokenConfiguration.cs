@@ -9,6 +9,7 @@ internal class FriendInviteTokenConfiguration : IEntityTypeConfiguration<FriendI
     public void Configure(EntityTypeBuilder<FriendInviteToken> builder)
     {
         builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).HasConversion(x => x.Value, x => new(x));
 
         builder.Property(t => t.TokenHash)
             .IsRequired()

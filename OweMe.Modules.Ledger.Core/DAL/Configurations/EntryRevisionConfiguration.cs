@@ -9,10 +9,15 @@ internal class EntryRevisionConfiguration : IEntityTypeConfiguration<EntryRevisi
     public void Configure(EntityTypeBuilder<EntryRevision> builder)
     {
         builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).HasConversion(x => x.Value, x => new(x));
 
-        builder.Property(r => r.EntryId).IsRequired();
+        builder.Property(r => r.EntryId)
+            .HasConversion(x => x.Value, x => new(x))
+            .IsRequired();
         builder.Property(r => r.Version).IsRequired();
-        builder.Property(r => r.PayerMemberId).IsRequired();
+        builder.Property(r => r.PayerMemberId)
+            .HasConversion(x => x.Value, x => new(x))
+            .IsRequired();
         builder.Property(r => r.Title).IsRequired().HasMaxLength(255);
         builder.Property(r => r.Currency).IsRequired().IsFixedLength().HasMaxLength(3);
         builder.Property(r => r.Archived).IsRequired().HasDefaultValue(false);

@@ -10,6 +10,9 @@ internal class EntryLineConfiguration : IEntityTypeConfiguration<EntryLine>
     {
         builder.HasKey(l => new { l.RevisionId, l.MemberId });
 
+        builder.Property(l => l.RevisionId).HasConversion(x => x.Value, x => new(x));
+        builder.Property(l => l.MemberId).HasConversion(x => x.Value, x => new(x));
+
         builder.Property(l => l.OriginalAmount).IsRequired();
         builder.Property(l => l.AmountPln).IsRequired();
 

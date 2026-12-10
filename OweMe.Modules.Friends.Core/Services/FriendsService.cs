@@ -51,7 +51,7 @@ internal class FriendsService(
             targetAccount.Id,
             targetAccount.Email,
             targetAccount.DisplayName,
-            friendship.DirectGroupId,
+            friendship.DirectGroupId?.Value,
             friendship.CreatedAt);
     }
 
@@ -154,7 +154,7 @@ internal class FriendsService(
         var items = result.Items.Select(f =>
         {
             var friend = f.GetFriendAccount(currentAccountId);
-            return new FriendDto(friend.Id, friend.Email, friend.DisplayName, f.DirectGroupId, f.CreatedAt);
+            return new FriendDto(friend.Id, friend.Email, friend.DisplayName, f.DirectGroupId?.Value, f.CreatedAt);
         }).ToList();
 
         return new PagedResult<FriendDto>

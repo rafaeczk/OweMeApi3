@@ -9,6 +9,7 @@ internal class GroupConfiguration : IEntityTypeConfiguration<Group>
     public void Configure(EntityTypeBuilder<Group> builder)
     {
         builder.HasKey(g => g.Id);
+        builder.Property(g => g.Id).HasConversion(x => x.Value, x => new(x));
 
         builder.Property(g => g.Type)
             .HasConversion(

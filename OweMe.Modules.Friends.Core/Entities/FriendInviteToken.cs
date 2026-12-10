@@ -4,7 +4,7 @@ namespace OweMe.Modules.Friends.Core.Entities;
 
 internal class FriendInviteToken
 {
-    public Guid Id { get; private set; }
+    public FriendInviteTokenId Id { get; private set; } = null!;
     public string TokenHash { get; private set; } = null!;
     public AccountId IssuerAccountId { get; private set; } = null!;
     public Account IssuerAccount { get; private set; } = null!;

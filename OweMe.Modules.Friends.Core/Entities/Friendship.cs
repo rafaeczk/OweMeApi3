@@ -8,7 +8,7 @@ internal class Friendship
     public AccountId AccountBId { get; private set; } = null!;
     public Account AccountA { get; private set; } = null!;
     public Account AccountB { get; private set; } = null!;
-    public Guid? DirectGroupId { get; private set; }
+    public GroupId? DirectGroupId { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
     private Friendship() { }
@@ -31,6 +31,6 @@ internal class Friendship
     public Account GetFriendAccount(AccountId currentAccountId)
         => AccountAId == currentAccountId ? AccountB : AccountA;
 
-    public void SetDirectGroupId(Guid directGroupId)
+    public void SetDirectGroupId(GroupId directGroupId)
         => DirectGroupId = directGroupId;
 }
