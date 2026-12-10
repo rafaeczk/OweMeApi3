@@ -12,13 +12,6 @@ builder.Services.AddAccountsModule();
 builder.Services.AddFriendsModule();
 builder.Services.AddGroupsModule();
 builder.Services.AddLedgerModule();
-//builder.Services.AddOperatorsModule();
-//builder.Services.AddTechniciansModule();
-//builder.Services.AddFilesModule();
-//builder.Services.AddJobsModule();
-//builder.Services.AddReportsModule();
-//builder.Services.AddAssetsModule();
-
 
 var app = builder.Build();
 
@@ -28,10 +21,4 @@ app.UseAccountsModule();
 app.UseFriendsModule();
 app.UseGroupsModule();
 app.UseLedgerModule();
-//app.UseOperatorsModule();
-//app.UseTechniciansModule();
-//app.UseFilesModule();
-//app.UseJobsModule();
-//app.UseReportsModule();
-//app.UseAssetsModule();
 app.Run();

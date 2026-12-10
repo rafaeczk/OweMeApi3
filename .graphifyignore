@@ -1,0 +1,12 @@
+# Build & IDE artifacts
+**/bin/
+**/obj/
+.vs/
+.idea/
+
+# EF Core auto-generated migrations (noisy in knowledge graph)
+**/Migrations/
+
+# Agent & graphify metadata
+.agents/
+graphify-out/
