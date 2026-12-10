@@ -1,62 +1,75 @@
 erDiagram
-    ACCOUNTS ||--o{ FRIENDSHIP : "ma znajomych"
-    GROUPS |o--o| FRIENDSHIP : "historia 1v1"
-    ACCOUNTS |o--o{ GROUP_MEMBER : "jest (NULL = duch)"
-    GROUPS ||--|{ GROUP_MEMBER : ma
-    GROUPS ||--o{ ENTRY : zawiera
-    ENTRY ||--|{ ENTRY_REVISION : "ma wersje"
-    ENTRY_REVISION ||--|{ ENTRY_LINE : dzieli
-    GROUP_MEMBER ||--o{ ENTRY_REVISION : płaci
-    GROUP_MEMBER ||--o{ ENTRY_LINE : "druga strona"
-    ACCOUNTS ||--o{ ENTRY_REVISION : wpisuje
+    ACCOUNTS ||--o{ FRIEND_INVITE_TOKENS : issuer_account_id
+    ACCOUNTS ||--o{ FRIENDSHIPS : account_a_id
+    ACCOUNTS ||--o{ FRIENDSHIPS : account_b_id
+    GROUPS ||--|{ GROUP_MEMBERS : group_id
+    ACCOUNTS |o--o{ GROUP_MEMBERS : account_id
+    ACCOUNTS ||--o{ GROUP_MEMBERS : added_by
+    ENTRIES ||--|{ ENTRY_REVISIONS : entry_id
+    ENTRY_REVISIONS ||--|{ ENTRY_LINES : revision_id
+    GROUPS |o--o| FRIENDSHIPS : direct_group_id
+    GROUPS ||--o{ ENTRIES : group_id
+    GROUP_MEMBERS ||--o{ ENTRY_LINES : member_id
+    GROUP_MEMBERS ||--o{ ENTRY_REVISIONS : payer_member_id
+    ACCOUNTS ||--o{ ENTRY_REVISIONS : author_account_id
 
     ACCOUNTS {
         uuid id PK
         string email UK
-        string password_hash
+        string hash
         string display_name
         timestamp created_at
     }
-    FRIENDSHIP {
+    FRIEND_INVITE_TOKENS {
+        uuid id PK
+        string token_hash UK
+        uuid issuer_account_id FK
+        timestamp created_at
+        timestamp expires_at
+        timestamp used_at "nullable"
+    }
+    FRIENDSHIPS {
         uuid account_a_id PK,FK
         uuid account_b_id PK,FK
-        uuid direct_group_id FK,UK
+        uuid direct_group_id FK,UK "nullable"
         timestamp created_at
     }
     GROUPS {
         uuid id PK
-        string type "GROUP lub DIRECT"
-        string name
+        string type
+        string name "nullable"
+        string direct_pair_key UK "nullable"
         timestamp created_at
-        timestamp archived_at "zawsze NULL dla DIRECT"
+        timestamp archived_at "nullable"
     }
-    GROUP_MEMBER {
+    GROUP_MEMBERS {
         uuid id PK
         uuid group_id FK
-        uuid account_id FK "NULL dla ducha"
-        string ghost_name "tylko dla ducha"
+        uuid account_id FK "nullable"
+        string ghost_name "nullable"
         uuid added_by FK
         timestamp added_at
     }
-    ENTRY {
+    ENTRIES {
         uuid id PK
         uuid group_id FK
-        string type "EXPENSE lub SETTLEMENT"
+        string type
+        string idempotency_key
     }
-    ENTRY_REVISION {
+    ENTRY_LINES {
+        uuid revision_id PK,FK
+        uuid member_id PK,FK
+        bigint original_amount
+        bigint amount_pln
+    }
+    ENTRY_REVISIONS {
         uuid id PK
         uuid entry_id FK
         int version
         uuid payer_member_id FK
         string title
-        char currency "PLN, EUR, JPY..."
+        char currency
         boolean archived
         uuid author_account_id FK
         timestamp created_at
-    }
-    ENTRY_LINE {
-        uuid revision_id PK,FK
-        uuid member_id PK,FK
-        bigint original_amount "w walucie wpisu"
-        bigint amount_pln "w groszach"
     }

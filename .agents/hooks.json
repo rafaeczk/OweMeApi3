@@ -1,0 +1,16 @@
+{
+  "diagram-updater": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "dotnet run ../scripts/update-diagram.cs -- --hook",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
