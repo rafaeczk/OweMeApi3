@@ -6,7 +6,6 @@ using System.Threading.RateLimiting;
 using OweMe.Shared.Infrastructure.Api;
 using OweMe.Shared.Infrastructure.Auth;
 using OweMe.Shared.Infrastructure.Contexts;
-using OweMe.Shared.Infrastructure.Currency;
 using OweMe.Shared.Infrastructure.Errors;
 using OweMe.Shared.Infrastructure.Events;
 using OweMe.Shared.Infrastructure.Kernel;
@@ -25,6 +24,7 @@ using Microsoft.Extensions.Hosting;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("OweMe.Bootstrapper")]
+[assembly: InternalsVisibleTo("OweMe.Modules.Currency.Core")]
 namespace OweMe.Shared.Infrastructure;
 
 internal static class Extensions
@@ -59,7 +59,6 @@ internal static class Extensions
         services.AddDomainEvents();
 
         services.AddS3();
-        services.AddCurrency();
 
         services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
 

@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\OweMe.Modules.Currency.Contracts\OweMe.Modules.Currency.Contracts.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Groups.Contracts\OweMe.Modules.Groups.Contracts.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Ledger.Contracts\OweMe.Modules.Ledger.Contracts.csproj" />
     <ProjectReference Include="..\Shared.Infrastructure\OweMe.Shared.Infrastructure.csproj" />

@@ -2,6 +2,8 @@ using System.Net;
 using Microsoft.Data.Sqlite;
 using Xunit;
 using Microsoft.EntityFrameworkCore;
+using OweMe.Modules.Currency.Contracts;
+using OweMe.Modules.Currency.Contracts.Exceptions;
 using OweMe.Modules.Groups.Contracts;
 using OweMe.Modules.Ledger.Core.DAL;
 using OweMe.Modules.Ledger.Core.DAL.Repositories;
@@ -9,7 +11,6 @@ using OweMe.Modules.Ledger.Core.DTOs;
 using OweMe.Modules.Ledger.Core.Entities;
 using OweMe.Modules.Ledger.Core.Exceptions;
 using OweMe.Modules.Ledger.Core.Services;
-using OweMe.Shared.Abstractions.Currency;
 using OweMe.Shared.Abstractions.Errors;
 using OweMe.Shared.Abstractions.Time;
 
@@ -20,7 +21,7 @@ public sealed class LedgerServiceTests : IDisposable
     private readonly SqliteConnection connection;
     private readonly LedgerDbContext dbContext;
     private readonly FakeGroupsModuleApi groupsApi;
-    private readonly FakeExchangeRateProvider rateProvider;
+    private readonly FakeCurrencyModuleApi rateProvider;
     private readonly FakeClock clock;
     private readonly LedgerService service;
 
@@ -55,7 +56,7 @@ public sealed class LedgerServiceTests : IDisposable
                 new GroupMemberInfoDto(ghostMemberId, null, "Janek (duch)")
             ]));
 
-        rateProvider = new FakeExchangeRateProvider();
+        rateProvider = new FakeCurrencyModuleApi();
         clock = new FakeClock(new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc));
 
         service = new LedgerService(
@@ -404,13 +405,28 @@ public sealed class LedgerServiceTests : IDisposable
             => Task.FromResult(groups.GetValueOrDefault(groupId));
     }
 
-    private sealed class FakeExchangeRateProvider : IExchangeRateProvider
+    private sealed class FakeCurrencyModuleApi : ICurrencyModuleApi
     {
+        private readonly Dictionary<string, CurrencyDto> currencies = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["PLN"] = new("PLN", "Polish Zloty", "zł", 2),
+            ["EUR"] = new("EUR", "Euro", "€", 2),
+            ["USD"] = new("USD", "US Dollar", "$", 2),
+            ["JPY"] = new("JPY", "Japanese Yen", "¥", 0)
+        };
+
         private readonly Dictionary<string, decimal> rates = new(StringComparer.OrdinalIgnoreCase);
 
         public int CallCount { get; private set; }
 
         public void SetRate(string currency, decimal rate) => rates[currency] = rate;
+
+        public IReadOnlyList<CurrencyDto> GetSupportedCurrencies() => currencies.Values.ToList();
+
+        public CurrencyDto? GetCurrency(string code)
+            => string.IsNullOrWhiteSpace(code) ? null : currencies.GetValueOrDefault(code.Trim());
+
+        public bool IsSupported(string code) => GetCurrency(code) is not null;
 
         public Task<decimal> GetRateToPlnAsync(string currency, CancellationToken ct = default)
         {

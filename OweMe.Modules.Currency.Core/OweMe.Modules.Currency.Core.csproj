@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OweMe.Modules.Currency.Contracts\OweMe.Modules.Currency.Contracts.csproj" />
+    <ProjectReference Include="..\Shared.Infrastructure\OweMe.Shared.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

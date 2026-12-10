@@ -1,13 +1,21 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
-using OweMe.Shared.Abstractions.Currency;
+using Microsoft.Extensions.Caching.Memory;
+using OweMe.Modules.Currency.Contracts.Exceptions;
 
-namespace OweMe.Shared.Infrastructure.Currency;
+namespace OweMe.Modules.Currency.Core.Services;
 
-internal sealed class NbpExchangeRateProvider(HttpClient httpClient, CurrencyOptions options) : IExchangeRateProvider
+internal sealed class NbpExchangeRateProvider(
+    HttpClient httpClient,
+    CurrencyOptions options,
+    IMemoryCache cache) : IExchangeRateProvider
 {
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly HttpClient httpClient = httpClient;
     private readonly CurrencyOptions options = options;
+    private readonly IMemoryCache cache = cache;
 
     public async Task<decimal> GetRateToPlnAsync(string currency, CancellationToken ct = default)
     {
@@ -19,6 +27,31 @@ internal sealed class NbpExchangeRateProvider(HttpClient httpClient, CurrencyOpt
             return 1m;
 
         var table = string.IsNullOrWhiteSpace(options.Table) ? "A" : options.Table.Trim().ToUpperInvariant();
+        var cacheKey = $"nbp:rate:{table}:{normalized}";
+
+        if (cache.TryGetValue(cacheKey, out decimal cachedRate))
+            return cachedRate;
+
+        var gate = Locks.GetOrAdd(cacheKey, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (cache.TryGetValue(cacheKey, out cachedRate))
+                return cachedRate;
+
+            var rate = await FetchRateFromNbpAsync(table, normalized, ct);
+            var cacheMinutes = options.CacheDurationMinutes > 0 ? options.CacheDurationMinutes : 30;
+            cache.Set(cacheKey, rate, TimeSpan.FromMinutes(cacheMinutes));
+            return rate;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<decimal> FetchRateFromNbpAsync(string table, string normalized, CancellationToken ct)
+    {
         var requestUri = $"exchangerates/rates/{table}/{Uri.EscapeDataString(normalized)}/?format=json";
 
         NbpRateResponse? response;

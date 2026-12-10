@@ -1,6 +1,6 @@
-namespace OweMe.Shared.Abstractions.Currency;
+namespace OweMe.Modules.Currency.Core.Services;
 
-public interface IExchangeRateProvider
+internal interface IExchangeRateProvider
 {
     Task<decimal> GetRateToPlnAsync(string currency, CancellationToken ct = default);
 }

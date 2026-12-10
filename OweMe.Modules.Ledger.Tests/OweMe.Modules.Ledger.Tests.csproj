@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\OweMe.Modules.Currency.Contracts\OweMe.Modules.Currency.Contracts.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Groups.Contracts\OweMe.Modules.Groups.Contracts.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Ledger.Api\OweMe.Modules.Ledger.Api.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Ledger.Core\OweMe.Modules.Ledger.Core.csproj" />

@@ -1,7 +1,7 @@
 using System.Net;
 using OweMe.Shared.Abstractions.Errors;
 
-namespace OweMe.Shared.Abstractions.Currency;
+namespace OweMe.Modules.Currency.Contracts.Exceptions;
 
 public sealed class ExchangeRateUnavailableException(string currency, string? reason = null)
     : BaseException(string.IsNullOrWhiteSpace(reason)

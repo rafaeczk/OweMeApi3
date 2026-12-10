@@ -1,9 +1,10 @@
+using OweMe.Modules.Currency.Contracts;
+using OweMe.Modules.Currency.Contracts.Exceptions;
 using OweMe.Modules.Groups.Contracts;
 using OweMe.Modules.Ledger.Core.DTOs;
 using OweMe.Modules.Ledger.Core.Entities;
 using OweMe.Modules.Ledger.Core.Exceptions;
 using OweMe.Modules.Ledger.Core.Repositories;
-using OweMe.Shared.Abstractions.Currency;
 using OweMe.Shared.Abstractions.Errors;
 using OweMe.Shared.Abstractions.Kernel.Ids;
 using OweMe.Shared.Abstractions.Pagination;
@@ -15,21 +16,13 @@ internal class LedgerService(
     ILedgerRepository ledgerRepository,
     ILedgerUnitOfWork unitOfWork,
     IGroupsModuleApi groupsModuleApi,
-    IExchangeRateProvider exchangeRateProvider,
+    ICurrencyModuleApi currencyModuleApi,
     IClock clock) : ILedgerService
 {
-    private static readonly Dictionary<string, int> CurrencyDecimals = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["PLN"] = 2,
-        ["EUR"] = 2,
-        ["USD"] = 2,
-        ["JPY"] = 0
-    };
-
     private readonly ILedgerRepository ledgerRepository = ledgerRepository;
     private readonly ILedgerUnitOfWork unitOfWork = unitOfWork;
     private readonly IGroupsModuleApi groupsModuleApi = groupsModuleApi;
-    private readonly IExchangeRateProvider exchangeRateProvider = exchangeRateProvider;
+    private readonly ICurrencyModuleApi currencyModuleApi = currencyModuleApi;
     private readonly IClock clock = clock;
 
     public async Task<EntryDetailsDto> CreateEntryAsync(
@@ -49,11 +42,11 @@ internal class LedgerService(
             return MapEntryDetails(existing);
 
         var entryType = ParseEntryType(dto.Type);
-        var currency = NormalizeAndValidateCurrency(dto.Currency);
+        var currencyInfo = ValidateAndGetCurrency(dto.Currency);
         var title = NormalizeAndValidateTitle(entryType, dto.Title);
         ValidateMembersAndLines(group, dto.PayerMemberId, entryType, dto.Lines);
 
-        var convertedLines = await ConvertLinesForNewCurrencyAsync(currency, dto.Lines, ct);
+        var convertedLines = await ConvertLinesForNewCurrencyAsync(currencyInfo, dto.Lines, ct);
 
         var entry = Entry.Create(groupId, entryType, idempotencyKey);
         var revision = EntryRevision.Create(
@@ -61,7 +54,7 @@ internal class LedgerService(
             version: 1,
             dto.PayerMemberId,
             title,
-            currency,
+            currencyInfo.Code,
             archived: false,
             currentAccountId,
             clock.UtcNow(),
@@ -95,20 +88,20 @@ internal class LedgerService(
         if (dto.ExpectedVersion != latest.Version)
             throw new ConcurrencyException();
 
-        var currency = NormalizeAndValidateCurrency(dto.Currency);
+        var currencyInfo = ValidateAndGetCurrency(dto.Currency);
         var title = NormalizeAndValidateTitle(entry.Type, dto.Title);
         ValidateMembersAndLines(group, dto.PayerMemberId, entry.Type, dto.Lines);
 
-        var convertedLines = string.Equals(currency, latest.Currency, StringComparison.OrdinalIgnoreCase)
+        var convertedLines = string.Equals(currencyInfo.Code, latest.Currency, StringComparison.OrdinalIgnoreCase)
             ? ConvertLinesForSameCurrency(latest, dto.Lines)
-            : await ConvertLinesForNewCurrencyAsync(currency, dto.Lines, ct);
+            : await ConvertLinesForNewCurrencyAsync(currencyInfo, dto.Lines, ct);
 
         var nextRevision = EntryRevision.Create(
             entry.Id,
             latest.Version + 1,
             dto.PayerMemberId,
             title,
-            currency,
+            currencyInfo.Code,
             archived: false,
             currentAccountId,
             clock.UtcNow(),
@@ -229,16 +222,14 @@ internal class LedgerService(
         }
     }
 
-    private static string NormalizeAndValidateCurrency(string currency)
+    private CurrencyDto ValidateAndGetCurrency(string currency)
     {
         if (string.IsNullOrWhiteSpace(currency))
             throw new InvalidEntryException("Currency is required.");
 
         var normalized = currency.Trim().ToUpperInvariant();
-        if (!CurrencyDecimals.ContainsKey(normalized))
-            throw new InvalidEntryException($"Unsupported currency '{normalized}'.");
-
-        return normalized;
+        return currencyModuleApi.GetCurrency(normalized)
+            ?? throw new InvalidEntryException($"Unsupported currency '{normalized}'.");
     }
 
     private static string NormalizeAndValidateTitle(EntryType entryType, string? title)
@@ -286,23 +277,22 @@ internal class LedgerService(
     }
 
     private async Task<List<(Guid MemberId, long OriginalAmount, long AmountPln)>> ConvertLinesForNewCurrencyAsync(
-        string currency,
+        CurrencyDto currencyInfo,
         IReadOnlyList<EntryLineInputDto> lines,
         CancellationToken ct)
     {
-        if (currency == "PLN")
+        if (currencyInfo.Code == "PLN")
         {
             return lines
                 .Select(l => (l.MemberId, l.OriginalAmount, l.OriginalAmount))
                 .ToList();
         }
 
-        var rate = await exchangeRateProvider.GetRateToPlnAsync(currency, ct);
+        var rate = await currencyModuleApi.GetRateToPlnAsync(currencyInfo.Code, ct);
         if (rate <= 0m)
-            throw new ExchangeRateUnavailableException(currency, "Exchange rate must be positive.");
+            throw new ExchangeRateUnavailableException(currencyInfo.Code, "Exchange rate must be positive.");
 
-        var decimals = CurrencyDecimals[currency];
-        var scale = Pow10(decimals);
+        var scale = Pow10(currencyInfo.Decimals);
 
         var result = new List<(Guid, long, long)>(lines.Count);
         foreach (var line in lines)

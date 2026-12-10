@@ -11,6 +11,11 @@
     <Project Path="OweMe.Modules.Users.Api/OweMe.Modules.Accounts.Api.csproj" Id="5165fed1-0eac-4cff-845c-44eb2cdd4e27" />
     <Project Path="OweMe.Modules.Users.Core/OweMe.Modules.Accounts.Core.csproj" Id="cdbd822d-8643-4daf-af46-c7e75a7e66a4" />
   </Folder>
+  <Folder Name="/Src/Modules/Currency/">
+    <Project Path="OweMe.Modules.Currency.Contracts/OweMe.Modules.Currency.Contracts.csproj" />
+    <Project Path="OweMe.Modules.Currency.Api/OweMe.Modules.Currency.Api.csproj" />
+    <Project Path="OweMe.Modules.Currency.Core/OweMe.Modules.Currency.Core.csproj" />
+  </Folder>
   <Folder Name="/Src/Modules/Friends/">
     <Project Path="OweMe.Modules.Friends.Contracts/OweMe.Modules.Friends.Contracts.csproj" />
     <Project Path="OweMe.Modules.Friends.Api/OweMe.Modules.Friends.Api.csproj" />
@@ -27,6 +32,7 @@
     <Project Path="OweMe.Modules.Ledger.Core/OweMe.Modules.Ledger.Core.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="OweMe.Modules.Currency.Tests/OweMe.Modules.Currency.Tests.csproj" />
     <Project Path="OweMe.Modules.Friends.Tests/OweMe.Modules.Friends.Tests.csproj" />
     <Project Path="OweMe.Modules.Ledger.Tests/OweMe.Modules.Ledger.Tests.csproj" />
   </Folder>

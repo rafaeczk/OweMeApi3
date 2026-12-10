@@ -14,6 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\OweMe.Modules.Currency.Api\OweMe.Modules.Currency.Api.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Friends.Api\OweMe.Modules.Friends.Api.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Groups.Api\OweMe.Modules.Groups.Api.csproj" />
     <ProjectReference Include="..\OweMe.Modules.Ledger.Api\OweMe.Modules.Ledger.Api.csproj" />
